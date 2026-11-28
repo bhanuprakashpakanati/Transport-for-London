@@ -1,4 +1,4 @@
-import { LineMeta, StatusSeverity } from '../types/tfl';
+import type { LineMeta, StatusSeverity } from '../types/tfl.ts';
 
 export type { StatusSeverity };
 

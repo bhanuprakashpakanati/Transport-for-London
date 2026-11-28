@@ -220,7 +220,7 @@ export async function syncLiveAndAnalyticsTablesToDb(
 
 let cachedStoredValues: { fetchedAt: number; values: SqlStoredValuesMap } | null = null;
 
-async function fetchStoredColumnValueHints(client: PoolClient): Promise<SqlStoredValuesMap> {
+async function fetchStoredColumnValueHints(): Promise<SqlStoredValuesMap> {
   const now = Date.now();
   if (cachedStoredValues && now - cachedStoredValues.fetchedAt < 45_000) {
     return cachedStoredValues.values;
@@ -304,7 +304,7 @@ async function fetchStoredColumnValueHints(client: PoolClient): Promise<SqlStore
   const entries = await Promise.all(
     queries.map(async ({ key, sql }) => {
       try {
-        const res = await client.query<{ val: string }>(sql);
+        const res = await pool.query<{ val: string }>(sql);
         return [key, res.rows.map((r) => String(r.val)).filter(Boolean)] as [string, string[]];
       } catch {
         return [key, []] as [string, string[]];
@@ -321,74 +321,67 @@ export async function getArrangedDatasetCatalog(): Promise<{
   datasets: SqlDatasetInfo[];
   storedValues: SqlStoredValuesMap;
 }> {
-  const client = await pool.connect();
-  client.on('error', () => {});
+  const colRes = await pool.query<{
+    table_name: string;
+    column_name: string;
+    data_type: string;
+    is_nullable: string;
+    ordinal_position: number;
+  }>(
+    `
+    SELECT table_name, column_name, data_type, is_nullable, ordinal_position
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = ANY($1::text[])
+    ORDER BY table_name, ordinal_position
+  `,
+    [ALL_PUBLIC_EXPLORER_TABLES]
+  );
 
-  try {
-    const colRes = await client.query<{
-      table_name: string;
-      column_name: string;
-      data_type: string;
-      is_nullable: string;
-      ordinal_position: number;
-    }>(
-      `
-      SELECT table_name, column_name, data_type, is_nullable, ordinal_position
-      FROM information_schema.columns
-      WHERE table_schema = 'public'
-        AND table_name = ANY($1::text[])
-      ORDER BY table_name, ordinal_position
-    `,
-      [ALL_PUBLIC_EXPLORER_TABLES]
-    );
+  const [countPairs, storedValues] = await Promise.all([
+    Promise.all(
+      ALL_PUBLIC_EXPLORER_TABLES.map((tbl) =>
+        pool
+          .query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM public."${tbl}"`)
+          .then((r) => [tbl, r.rows[0]?.cnt ?? 0] as [string, number])
+          .catch(() => [tbl, 0] as [string, number])
+      )
+    ),
+    fetchStoredColumnValueHints(),
+  ]);
+  const countMap = new Map<string, number>(countPairs);
 
-    const [countPairs, storedValues] = await Promise.all([
-      Promise.all(
-        ALL_PUBLIC_EXPLORER_TABLES.map((tbl) =>
-          client
-            .query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM public."${tbl}"`)
-            .then((r) => [tbl, r.rows[0]?.cnt ?? 0] as [string, number])
-            .catch(() => [tbl, 0] as [string, number])
-        )
-      ),
-      fetchStoredColumnValueHints(client),
-    ]);
-    const countMap = new Map<string, number>(countPairs);
-
-    const colsByTable = new Map<string, SqlColumnInfo[]>();
-    for (const row of colRes.rows) {
-      const list = colsByTable.get(row.table_name) || [];
-      list.push({
-        columnName: row.column_name,
-        dataType: row.data_type,
-        isNullable: row.is_nullable === 'YES',
-      });
-      colsByTable.set(row.table_name, list);
-    }
-
-    const datasets: SqlDatasetInfo[] = DATASET_META.map((ds) => ({
-      id: ds.id,
-      label: ds.id,
-      title: ds.title,
-      description: ds.description,
-      tables: ds.tables.map((tbl) => {
-        const fullName = `${ds.id}.${tbl}`;
-        return {
-          datasetId: ds.id,
-          tableName: tbl,
-          fullName,
-          tableType: ds.id === 'tfl_analytics' ? 'VIEW' : 'BASE TABLE',
-          rowCount: countMap.get(tbl) ?? 0,
-          description: TABLE_DESCRIPTIONS[fullName] || '',
-          columns: colsByTable.get(tbl) || [],
-        };
-      }),
-    }));
-
-    return { datasets, storedValues };
-  } finally {
-    client.release();
+  const colsByTable = new Map<string, SqlColumnInfo[]>();
+  for (const row of colRes.rows) {
+    const list = colsByTable.get(row.table_name) || [];
+    list.push({
+      columnName: row.column_name,
+      dataType: row.data_type,
+      isNullable: row.is_nullable === 'YES',
+    });
+    colsByTable.set(row.table_name, list);
   }
+
+  const datasets: SqlDatasetInfo[] = DATASET_META.map((ds) => ({
+    id: ds.id,
+    label: ds.id,
+    title: ds.title,
+    description: ds.description,
+    tables: ds.tables.map((tbl) => {
+      const fullName = `${ds.id}.${tbl}`;
+      return {
+        datasetId: ds.id,
+        tableName: tbl,
+        fullName,
+        tableType: ds.id === 'tfl_analytics' ? 'VIEW' : 'BASE TABLE',
+        rowCount: countMap.get(tbl) ?? 0,
+        description: TABLE_DESCRIPTIONS[fullName] || '',
+        columns: colsByTable.get(tbl) || [],
+      };
+    }),
+  }));
+
+  return { datasets, storedValues };
 }
 
 /**

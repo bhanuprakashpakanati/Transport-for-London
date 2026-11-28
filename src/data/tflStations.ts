@@ -1,5 +1,5 @@
-import { TubeStation, TubeLineStatus } from '../types/tfl';
-import { getStatusSeverity } from './tflLineConfigs';
+import type { TubeStation, TubeLineStatus } from '../types/tfl.ts';
+import { getStatusSeverity } from './tflLineConfigs.ts';
 
 /**
  * Standard London Underground Station coordinates and line connections.

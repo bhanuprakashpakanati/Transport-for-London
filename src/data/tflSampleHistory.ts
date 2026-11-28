@@ -1,4 +1,4 @@
-import { TubeHistoryItem } from '../types/tfl';
+import type { TubeHistoryItem } from '../types/tfl.ts';
 
 /**
  * Utility to get past N dates in 'YYYY-MM-DD' format

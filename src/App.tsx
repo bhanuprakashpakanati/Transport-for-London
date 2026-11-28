@@ -47,6 +47,7 @@ import {
   type AnalyticsHubPayload,
   type HubSection,
 } from './components/TflAnalyticsHub';
+import { TflProjectGuide } from './components/TflProjectGuide';
 import { useAuth } from './context/AuthContext';
 import {
   RefreshCw,
@@ -64,6 +65,7 @@ import {
   AlertCircle,
   Calendar,
   BarChart3,
+  BookOpen,
   LogIn,
   LogOut,
 } from 'lucide-react';
@@ -112,8 +114,8 @@ function saveLocalStoredHistory(items: TubeHistoryItem[]) {
 
 export default function App() {
   const { user, signInWithGoogle, logout } = useAuth();
-  // Navigation tab state: 'live' | 'map' | 'history' | 'analytics'
-  const [activeTab, setActiveTab] = useState<'live' | 'map' | 'history' | 'analytics'>('live');
+  // Navigation tab state: 'live' | 'map' | 'history' | 'analytics' | 'guide'
+  const [activeTab, setActiveTab] = useState<'live' | 'map' | 'history' | 'analytics' | 'guide'>('live');
   const [hubSection, setHubSection] = useState<HubSection>('insight');
   const [analyticsHubData, setAnalyticsHubData] = useState<AnalyticsHubPayload | null>(null);
   const [analyticsHubLoading, setAnalyticsHubLoading] = useState<boolean>(false);
@@ -797,18 +799,18 @@ export default function App() {
             </div>
           </div>
 
-          {/* Three Tabs at the top: Live Status, Map, History */}
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          {/* Five Tabs at the top: Live Status, Map, History, Data & ML, Project Guide */}
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap max-w-full">
             <nav
               role="tablist"
-              className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold"
+              className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold overflow-x-auto max-w-full"
             >
               {/* Tab 1: Live Status */}
               <button
                 role="tab"
                 aria-selected={activeTab === 'live'}
                 onClick={() => setActiveTab('live')}
-                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'live'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -823,7 +825,7 @@ export default function App() {
                 role="tab"
                 aria-selected={activeTab === 'map'}
                 onClick={() => setActiveTab('map')}
-                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'map'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -838,7 +840,7 @@ export default function App() {
                 role="tab"
                 aria-selected={activeTab === 'history'}
                 onClick={() => setActiveTab('history')}
-                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'history'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -861,6 +863,21 @@ export default function App() {
               >
                 <BarChart3 className="w-3.5 h-3.5 text-[#0019A8] dark:text-blue-400" />
                 <span>Data &amp; ML</span>
+              </button>
+
+              {/* Tab 5: Project Guide (Whole Project & Per-Page Deep Dive) */}
+              <button
+                role="tab"
+                aria-selected={activeTab === 'guide'}
+                onClick={() => setActiveTab('guide')}
+                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'guide'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span>Project Guide</span>
               </button>
             </nav>
 
@@ -1268,6 +1285,21 @@ export default function App() {
             activeSection={hubSection}
             onSectionChange={setHubSection}
             onRefresh={() => void fetchAnalyticsHub()}
+          />
+        )}
+
+        {/* TAB 5: Whole Project & Per-Page Architecture Guide */}
+        {activeTab === 'guide' && (
+          <TflProjectGuide
+            liveLineCount={lines.length}
+            stationCount={stations.length}
+            snapshotCount={statusSnapshots.length}
+            disruptionCount={disruptionEvents.length}
+            onNavigateTab={(tab, section) => {
+              if (section) setHubSection(section);
+              setActiveTab(tab);
+            }}
+            onOpenChat={() => setIsChatOpen(true)}
           />
         )}
       </main>

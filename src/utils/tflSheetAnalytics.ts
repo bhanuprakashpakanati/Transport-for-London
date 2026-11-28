@@ -1,4 +1,4 @@
-import {
+import type {
   DisruptionEventItem,
   HourlyReliabilityBucket,
   LinePerformanceSummary,
@@ -8,8 +8,8 @@ import {
   TubeHistoryItem,
   TubeLineStatus,
   WeekdayReliabilityBucket,
-} from '../types/tfl';
-import { getStatusSeverity, normalizeLineName, STANDARD_TUBE_LINES } from '../data/tflLineConfigs';
+} from '../types/tfl.ts';
+import { getStatusSeverity, normalizeLineName, STANDARD_TUBE_LINES } from '../data/tflLineConfigs.ts';
 
 const LONDON_PARTS_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/London',

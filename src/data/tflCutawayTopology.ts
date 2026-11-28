@@ -1,6 +1,6 @@
-import { TubeStation, TubeLineStatus } from '../types/tfl';
-import { CORE_LONDON_STATIONS } from './tflStations';
-import { getLineConfig, normalizeLineName } from './tflLineConfigs';
+import type { TubeStation, TubeLineStatus } from '../types/tfl.ts';
+import { CORE_LONDON_STATIONS } from './tflStations.ts';
+import { getLineConfig, normalizeLineName } from './tflLineConfigs.ts';
 
 export type StratumId = 'surface' | 'subsurface' | 'upperTube' | 'lowerTube' | 'crossrail';
 
