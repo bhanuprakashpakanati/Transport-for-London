@@ -1,0 +1,6 @@
+{
+  "name": "Transport for London",
+  "description": "Live real-time line status, disruption alerts, and service tracker for the London Underground network.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

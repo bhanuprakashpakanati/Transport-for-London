@@ -1,0 +1,670 @@
+{
+  "runAt": "2026-11-28T13:01:30.553Z",
+  "modelName": "gemini-3.1-flash-lite",
+  "totalQuestions": 45,
+  "passedQuestions": 8,
+  "failedQuestions": 37,
+  "accuracyPct": 17.8,
+  "avgLatencyMs": 5799,
+  "categoryBreakdown": [
+    {
+      "category": "live_status",
+      "total": 6,
+      "passed": 1,
+      "accuracyPct": 16.7
+    },
+    {
+      "category": "daily_perf",
+      "total": 11,
+      "passed": 5,
+      "accuracyPct": 45.5
+    },
+    {
+      "category": "period_perf",
+      "total": 7,
+      "passed": 2,
+      "accuracyPct": 28.6
+    },
+    {
+      "category": "hourly_peak",
+      "total": 6,
+      "passed": 0,
+      "accuracyPct": 0
+    },
+    {
+      "category": "weekday_perf",
+      "total": 5,
+      "passed": 0,
+      "accuracyPct": 0
+    },
+    {
+      "category": "disruptions",
+      "total": 7,
+      "passed": 0,
+      "accuracyPct": 0
+    },
+    {
+      "category": "stations",
+      "total": 3,
+      "passed": 0,
+      "accuracyPct": 0
+    }
+  ],
+  "results": [
+    {
+      "id": "LIVE-01",
+      "category": "live_status",
+      "question": "How many London Underground lines are currently NOT on Good Service right now?",
+      "expectedValue": 6,
+      "groundTruthFormula": "count(liveLines where severity != good) = 6",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 19h1m44.641376243s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-4-hydrogen\",\"location\":\"global\"},\"quotaValue\":\"20\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"68504s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1214
+    },
+    {
+      "id": "LIVE-02",
+      "category": "live_status",
+      "question": "What is the current live service status of the Central line?",
+      "expectedValue": "Severe Delays",
+      "groundTruthFormula": "liveLines['Central'].status = 'Severe Delays'",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 19h1m44.74104145s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-4-hydrogen\",\"location\":\"global\"},\"quotaValue\":\"20\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"68504s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1153
+    },
+    {
+      "id": "LIVE-03",
+      "category": "live_status",
+      "question": "What is the current live service status of the District line?",
+      "expectedValue": "Part Closure",
+      "groundTruthFormula": "liveLines['District'].status = 'Part Closure'",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 19h1m44.738215761s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-4-hydrogen\",\"location\":\"global\"},\"quotaValue\":\"20\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"68504s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1151
+    },
+    {
+      "id": "LIVE-04",
+      "category": "live_status",
+      "question": "What is the current live service status of the Victoria line?",
+      "expectedValue": "Good Service",
+      "groundTruthFormula": "liveLines['Victoria'].status = 'Good Service'",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 19h1m43.461608166s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-4-hydrogen\",\"location\":\"global\"},\"quotaValue\":\"20\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"68503s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1203
+    },
+    {
+      "id": "LIVE-05",
+      "category": "live_status",
+      "question": "What is the current live service status of the Piccadilly line?",
+      "expectedValue": "Good Service",
+      "groundTruthFormula": "liveLines['Piccadilly'].status = 'Good Service'",
+      "passed": true,
+      "actualAnswerSnippet": "The Piccadilly line is currently operating with **Good Service**.",
+      "extractedMatch": "good service",
+      "missReason": null,
+      "toolsCalled": [
+        "get_live_line_status"
+      ],
+      "latencyMs": 27972
+    },
+    {
+      "id": "LIVE-06",
+      "category": "live_status",
+      "question": "What is the current live service status of the Northern line?",
+      "expectedValue": "Good Service",
+      "groundTruthFormula": "liveLines['Northern'].status = 'Good Service'",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 19h1m38.385099676s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-hydrogen\"},\"quotaValue\":\"20\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"68498s\"}]}}",
+      "toolsCalled": [
+        "get_live_line_status"
+      ],
+      "latencyMs": 6252
+    },
+    {
+      "id": "DAY-01",
+      "category": "daily_perf",
+      "question": "How many Status snapshots were recorded on 2026-11-28?",
+      "expectedValue": 777,
+      "groundTruthFormula": "len(snapshots[date == '2026-11-28']) = 777",
+      "passed": true,
+      "actualAnswerSnippet": "There were **777** status snapshots recorded on 2026-11-28.",
+      "extractedMatch": "777",
+      "missReason": null,
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 2444
+    },
+    {
+      "id": "DAY-02",
+      "category": "daily_perf",
+      "question": "What was the Central line's Good Service percentage on 2026-11-28?",
+      "expectedValue": 85.2,
+      "groundTruthFormula": "Central on 2026-11-28: 662/777 = 85.2%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\"status\":\"UNAVAILABLE\"}}",
+      "toolsCalled": [],
+      "latencyMs": 6359
+    },
+    {
+      "id": "DAY-03",
+      "category": "daily_perf",
+      "question": "What was the Victoria line's Good Service percentage on 2026-11-28?",
+      "expectedValue": 93.2,
+      "groundTruthFormula": "Victoria on 2026-11-28: 724/777 = 93.2%",
+      "passed": true,
+      "actualAnswerSnippet": "The Victoria line's Good Service percentage on 2026-11-28 was **93.2%**. This figure is based on 777 total status snapshots recorded for the line throughout the day.",
+      "extractedMatch": "93.2%",
+      "missReason": null,
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 5187
+    },
+    {
+      "id": "DAY-04",
+      "category": "daily_perf",
+      "question": "What was the Bakerloo line's Good Service percentage on 2026-11-28?",
+      "expectedValue": 75.3,
+      "groundTruthFormula": "Bakerloo on 2026-11-28: 585/777 = 75.3%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 3.730298709s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"3s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 6576
+    },
+    {
+      "id": "DAY-05",
+      "category": "daily_perf",
+      "question": "What was the Jubilee line's Good Service percentage on 2026-11-28?",
+      "expectedValue": 84,
+      "groundTruthFormula": "Jubilee on 2026-11-28: 653/777 = 84%",
+      "passed": true,
+      "actualAnswerSnippet": "On 2026-11-28, the Jubilee line had a **Good Service percentage of 84.0%**. This is based on 777 recorded snapshots for that day, of which 653 showed Good Service.",
+      "extractedMatch": "84%",
+      "missReason": null,
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 6920
+    },
+    {
+      "id": "DAY-06",
+      "category": "daily_perf",
+      "question": "What was the District line's Good Service percentage on 2026-11-27?",
+      "expectedValue": 25.6,
+      "groundTruthFormula": "District on 2026-11-27: 367/1435 = 25.6%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\"status\":\"UNAVAILABLE\"}}",
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 113770
+    },
+    {
+      "id": "DAY-07",
+      "category": "daily_perf",
+      "question": "What was the Northern line's Good Service percentage on 2026-11-27?",
+      "expectedValue": 0.6,
+      "groundTruthFormula": "Northern on 2026-11-27: 9/1435 = 0.6%",
+      "passed": true,
+      "actualAnswerSnippet": "On 2026-11-27, the Northern line's Good Service percentage was **0.6%**. This is based on 1,435 snapshots recorded for the line on that day.",
+      "extractedMatch": "0.6%",
+      "missReason": null,
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 2662
+    },
+    {
+      "id": "DAY-08",
+      "category": "daily_perf",
+      "question": "What was the Piccadilly line's Good Service percentage on 2026-11-27?",
+      "expectedValue": 13.5,
+      "groundTruthFormula": "Piccadilly on 2026-11-27: 194/1435 = 13.5%",
+      "passed": true,
+      "actualAnswerSnippet": "On November 27, 2026, the Piccadilly line had a Good Service percentage of **13.5%**. This was based on a total of 1,435 recorded snapshots for the line on that day.",
+      "extractedMatch": "13.5%",
+      "missReason": null,
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 22899
+    },
+    {
+      "id": "DAY-09",
+      "category": "daily_perf",
+      "question": "What was the Metropolitan line's Good Service percentage on 2026-11-27?",
+      "expectedValue": 0.8,
+      "groundTruthFormula": "Metropolitan on 2026-11-27: 11/1435 = 0.8%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 13.248684733s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"13s\"}]}}",
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 3288
+    },
+    {
+      "id": "DAY-010",
+      "category": "daily_perf",
+      "question": "What was the Circle line's Good Service percentage on 2026-11-27?",
+      "expectedValue": 20.4,
+      "groundTruthFormula": "Circle on 2026-11-27: 293/1435 = 20.4%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 52.63588612s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"52s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1001
+    },
+    {
+      "id": "DAY-11",
+      "category": "daily_perf",
+      "question": "Which Tube line had the lowest Good Service percentage on 2026-11-26?",
+      "expectedValue": "Northern",
+      "groundTruthFormula": "argmin_line goodPct on 2026-11-26 = Northern (5.9%)",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\"status\":\"UNAVAILABLE\"}}",
+      "toolsCalled": [],
+      "latencyMs": 5149
+    },
+    {
+      "id": "PER-01",
+      "category": "period_perf",
+      "question": "In ISO week 2026-W48, what was the Central line's Good Service percentage?",
+      "expectedValue": 36.6,
+      "groundTruthFormula": "Central in 2026-W48: 2908/7944 = 36.6%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 52.449189513s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"52s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1194
+    },
+    {
+      "id": "PER-02",
+      "category": "period_perf",
+      "question": "In ISO week 2026-W48, what was the Jubilee line's Good Service percentage?",
+      "expectedValue": 66.6,
+      "groundTruthFormula": "Jubilee in 2026-W48: 5288/7944 = 66.6%",
+      "passed": true,
+      "actualAnswerSnippet": "For ISO week 2026-W48, the Jubilee line recorded a **66.6%** Good Service percentage.",
+      "extractedMatch": "66.6%",
+      "missReason": null,
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 3073
+    },
+    {
+      "id": "PER-03",
+      "category": "period_perf",
+      "question": "For month 2026-11, what was the Victoria line's Good Service percentage across all recorded snapshots?",
+      "expectedValue": 57.5,
+      "groundTruthFormula": "Victoria in 2026-11: 7327/12739 = 57.5%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 42.608597809s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"42s\"}]}}",
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 5880
+    },
+    {
+      "id": "PER-04",
+      "category": "period_perf",
+      "question": "For month 2026-11, what was the Bakerloo line's Good Service percentage across all recorded snapshots?",
+      "expectedValue": 41.1,
+      "groundTruthFormula": "Bakerloo in 2026-11: 5235/12739 = 41.1%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 43.166762399s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"43s\"}]}}",
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 5322
+    },
+    {
+      "id": "PER-05",
+      "category": "period_perf",
+      "question": "For month 2026-11, what was the Waterloo & City line's Good Service percentage across all recorded snapshots?",
+      "expectedValue": 47.3,
+      "groundTruthFormula": "Waterloo & City in 2026-11: 6030/12739 = 47.3%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 41.668021391s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"41s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 939
+    },
+    {
+      "id": "PER-06",
+      "category": "period_perf",
+      "question": "What is the overall network Good Service percentage for quarter 2026-Q4?",
+      "expectedValue": 49.4,
+      "groundTruthFormula": "Network in 2026-Q4: 69207/140129 = 49.4%",
+      "passed": true,
+      "actualAnswerSnippet": "For the 2026-Q4 quarter, the overall network Good Service percentage is **49.4%**. This figure is based on a total of 12,739 network snapshots recorded in the dataset.",
+      "extractedMatch": "49.4%",
+      "missReason": null,
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 3944
+    },
+    {
+      "id": "PER-07",
+      "category": "period_perf",
+      "question": "Across the entire recorded history, which Underground line has the lowest overall Good Service percentage?",
+      "expectedValue": "Northern",
+      "groundTruthFormula": "argmin overall goodPct = Northern (30.8%)",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 40.383663899s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"40s\"}]}}",
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 2224
+    },
+    {
+      "id": "HR-01",
+      "category": "hourly_peak",
+      "question": "Across all recorded history, which London hour (00-23) has the lowest Good Service percentage on the Central line?",
+      "expectedValue": 17,
+      "groundTruthFormula": "Central worst hour = 17:00 (12.4%)",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 37.66381808s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"37s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1008
+    },
+    {
+      "id": "HR-02",
+      "category": "hourly_peak",
+      "question": "What is the Central line's Good Service percentage during London hour 17:00 across all recorded days?",
+      "expectedValue": 12.4,
+      "groundTruthFormula": "Central at 17:00 = 64/516 = 12.4%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 37.491126528s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"37s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1172
+    },
+    {
+      "id": "HR-03",
+      "category": "hourly_peak",
+      "question": "Across all recorded history, which London hour (00-23) has the lowest Good Service percentage on the District line?",
+      "expectedValue": 2,
+      "groundTruthFormula": "District worst hour = 02:00 (0%)",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 37.587855252s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"37s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1075
+    },
+    {
+      "id": "HR-04",
+      "category": "hourly_peak",
+      "question": "What is the Victoria line's Good Service percentage during London hour 02:00 across all recorded days?",
+      "expectedValue": 33.2,
+      "groundTruthFormula": "Victoria at 02:00 = 179/539 = 33.2%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 36.516940605s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"36s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 985
+    },
+    {
+      "id": "HR-05",
+      "category": "hourly_peak",
+      "question": "Across all recorded history, which London hour (00-23) has the lowest Good Service percentage on the Piccadilly line?",
+      "expectedValue": 2,
+      "groundTruthFormula": "Piccadilly worst hour = 02:00 (11.1%)",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 36.345343391s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"36s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1151
+    },
+    {
+      "id": "HR-06",
+      "category": "hourly_peak",
+      "question": "What is the Jubilee line's Good Service percentage during London hour 02:00 across all recorded days?",
+      "expectedValue": 32.3,
+      "groundTruthFormula": "Jubilee at 02:00 = 174/539 = 32.3%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 36.486292714s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"36s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1008
+    },
+    {
+      "id": "WD-01",
+      "category": "weekday_perf",
+      "question": "On Thursdays across all recorded history, what is the network-wide Good Service percentage?",
+      "expectedValue": 39.8,
+      "groundTruthFormula": "Network on Thursday: 8863/22286 = 39.8%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 35.235358569s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"35s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1108
+    },
+    {
+      "id": "WD-02",
+      "category": "weekday_perf",
+      "question": "On Fridays across all recorded history, what is the network-wide Good Service percentage?",
+      "expectedValue": 32.7,
+      "groundTruthFormula": "Network on Friday: 10035/30657 = 32.7%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 35.341183711s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"35s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1002
+    },
+    {
+      "id": "WD-03",
+      "category": "weekday_perf",
+      "question": "On Saturdays across all recorded history, what is the network-wide Good Service percentage?",
+      "expectedValue": 38.8,
+      "groundTruthFormula": "Network on Saturday: 9402/24255 = 38.8%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 33.865670235s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"33s\"}]}}",
+      "toolsCalled": [
+        "query_performance_analytics"
+      ],
+      "latencyMs": 2485
+    },
+    {
+      "id": "WD-04",
+      "category": "weekday_perf",
+      "question": "On Sundays across all recorded history, what is the network-wide Good Service percentage?",
+      "expectedValue": 59.4,
+      "groundTruthFormula": "Network on Sunday: 9385/15796 = 59.4%",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 32.899990798s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"32s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 959
+    },
+    {
+      "id": "WD-05",
+      "category": "weekday_perf",
+      "question": "Which day of the week has the lowest overall network Good Service percentage across recorded history?",
+      "expectedValue": "Friday",
+      "groundTruthFormula": "argmin weekday network goodPct = Friday (32.7%)",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 32.792993447s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"32s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1068
+    },
+    {
+      "id": "DIS-01",
+      "category": "disruptions",
+      "question": "How many total disruption transition events are recorded in the Disruptions log?",
+      "expectedValue": 996,
+      "groundTruthFormula": "len(disruptions) = 996",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 32.789690548s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"32s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1066
+    },
+    {
+      "id": "DIS-02",
+      "category": "disruptions",
+      "question": "Across all recorded history, how many \"started\" disruption events occurred across all lines?",
+      "expectedValue": 321,
+      "groundTruthFormula": "count(event == 'started') = 321",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 31.790362875s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"31s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 999
+    },
+    {
+      "id": "DIS-03",
+      "category": "disruptions",
+      "question": "How many \"started\" disruption events have been recorded on the Central line in full history?",
+      "expectedValue": 30,
+      "groundTruthFormula": "count(Central & event == 'started') = 30",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 31.689964812s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"31s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1098
+    },
+    {
+      "id": "DIS-04",
+      "category": "disruptions",
+      "question": "How many \"started\" disruption events have been recorded on the District line in full history?",
+      "expectedValue": 34,
+      "groundTruthFormula": "count(District & event == 'started') = 34",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 31.838581193s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"31s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 950
+    },
+    {
+      "id": "DIS-05",
+      "category": "disruptions",
+      "question": "How many \"started\" disruption events have been recorded on the Piccadilly line in full history?",
+      "expectedValue": 21,
+      "groundTruthFormula": "count(Piccadilly & event == 'started') = 21",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 30.556923894s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-3.1-flash-lite\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"30s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1135
+    },
+    {
+      "id": "DIS-06",
+      "category": "disruptions",
+      "question": "What is the average resolved incident duration in minutes for the Metropolitan line across recorded history?",
+      "expectedValue": 156,
+      "groundTruthFormula": "mean(resolved durations for Metropolitan) = 156m",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 30.7620318s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"30s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 927
+    },
+    {
+      "id": "DIS-07",
+      "category": "disruptions",
+      "question": "How many disruption transition events mention the word \"signal\" in their reason or description?",
+      "expectedValue": 41,
+      "groundTruthFormula": "count(reason contains 'signal') = 41",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 30.733722208s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"30s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 956
+    },
+    {
+      "id": "STN-01",
+      "category": "stations",
+      "question": "How many total London Underground stations are loaded in the Map station dataset?",
+      "expectedValue": 87,
+      "groundTruthFormula": "len(stations) = 87",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 29.603722214s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"29s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 951
+    },
+    {
+      "id": "STN-02",
+      "category": "stations",
+      "question": "Which Underground lines serve Baker Street station according to the Map dataset?",
+      "expectedValue": "bakerloo, circle, hammersmith-city, jubilee, metropolitan",
+      "groundTruthFormula": "Baker Street lines = [bakerloo, circle, hammersmith-city, jubilee, metropolitan]",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 29.4552282s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"29s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 1101
+    },
+    {
+      "id": "STN-03",
+      "category": "stations",
+      "question": "How many stations in the Map dataset are served by the Victoria line?",
+      "expectedValue": 12,
+      "groundTruthFormula": "count(stations serving Victoria) = 12",
+      "passed": false,
+      "actualAnswerSnippet": "",
+      "extractedMatch": null,
+      "missReason": "Execution error: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.1-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 29.577145135s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-3.1-flash-lite\",\"location\":\"global\"},\"quotaValue\":\"15\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"29s\"}]}}",
+      "toolsCalled": [],
+      "latencyMs": 979
+    }
+  ]
+}

@@ -1,0 +1,834 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import type { Content } from '@google/genai';
+import {
+  getStatusSeverity,
+  normalizeDisruptionRows,
+  normalizeLineName,
+  normalizeLiveLineItems,
+  normalizeStatusRows,
+  STANDARD_LINES,
+  type ProjectDataset,
+  type ServerDisruptionItem,
+  type ServerLineStatusItem,
+  type ServerStationItem,
+  type ServerStatusSnapshot,
+} from './tflServerAnalytics.ts';
+import { deriveStationsFromLines } from './src/data/tflStations.ts';
+import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import { getOrCreateUser } from './src/db/users.ts';
+import {
+  buildWideCsvFromSnapshots,
+  getLatestEvalRunFromDb,
+  getWarehouseRollupsFromDb,
+  verifyCauseLabelInDb,
+} from './src/db/warehouse.ts';
+import { tflCollector } from './src/services/tflCollector.ts';
+import { computeDataQualityReport } from './src/services/tflDataQuality.ts';
+import {
+  buildCauseAnalyticsReport,
+  CAUSE_CATEGORIES,
+  classifyNewReasonsWithGemini,
+} from './src/services/tflCauseClassifier.ts';
+import { computeLeadInsightReport } from './src/services/tflAnalyticsModels.ts';
+import { buildForecastReport } from './src/services/tflForecastModel.ts';
+import { runSignalBoxEvalBenchmark, type EvalBenchmarkReport } from './src/services/tflEvalSuite.ts';
+import {
+  buildSystemInstruction,
+  getAiClient,
+  runGroundedChatWithTools,
+} from './src/services/tflSignalBoxRunner.ts';
+import {
+  ensureArrangedSqlDatasets,
+  executeReadOnlySqlQuery,
+  getArrangedDatasetCatalog,
+  syncLiveAndAnalyticsTablesToDb,
+} from './src/services/tflSqlWorkbench.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const EVAL_RESULTS_FILE = path.join(__dirname, 'eval_results.json');
+
+const PORT = Number(process.env.PORT) || 3000;
+const LIVE_STATUS_URL =
+  'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec';
+const STATUS_SHEET_URL = `${LIVE_STATUS_URL}?status=3650`;
+const DISRUPTIONS_SHEET_URL = `${LIVE_STATUS_URL}?disruptions=3650`;
+const MAP_FEED_URL = `${LIVE_STATUS_URL}?map=1`;
+
+interface ChatMessageInput {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface ChatRequestBody {
+  messages: ChatMessageInput[];
+  context?: {
+    lines?: unknown[];
+    stations?: unknown[];
+    extraSnapshots?: unknown[];
+    extraDisruptions?: unknown[];
+    activeTab?: string;
+    lastUpdated?: string | null;
+  };
+}
+
+const CACHE_TTL_MS = 20_000;
+
+let cachedLines: ServerLineStatusItem[] = [];
+let cachedLinesFetchedAt = 0;
+
+let cachedStatusSnapshots: ServerStatusSnapshot[] = [];
+let cachedStatusFetchedAt = 0;
+
+let cachedDisruptions: ServerDisruptionItem[] = [];
+let cachedDisruptionsFetchedAt = 0;
+
+let cachedMapStations: ServerStationItem[] = [];
+let cachedMapFetchedAt = 0;
+
+async function fetchJsonWithTimeout(url: string, timeoutMs = 9000): Promise<unknown> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function fetchLiveLinesFromTflFeed(): Promise<ServerLineStatusItem[]> {
+  const now = Date.now();
+  if (cachedLines.length > 0 && now - cachedLinesFetchedAt < CACHE_TTL_MS) {
+    return cachedLines;
+  }
+  try {
+    const data = await fetchJsonWithTimeout(LIVE_STATUS_URL, 7000);
+    if (Array.isArray(data) && data.length > 0) {
+      cachedLines = normalizeLiveLineItems(data);
+      cachedLinesFetchedAt = Date.now();
+    }
+  } catch (err) {
+    console.warn('Server live feed refresh warning:', err instanceof Error ? err.message : err);
+  }
+  return cachedLines;
+}
+
+export async function fetchStatusSheetFromTflFeed(): Promise<ServerStatusSnapshot[]> {
+  const now = Date.now();
+  if (cachedStatusSnapshots.length > 0 && now - cachedStatusFetchedAt < CACHE_TTL_MS) {
+    return cachedStatusSnapshots;
+  }
+  try {
+    const data = await fetchJsonWithTimeout(STATUS_SHEET_URL, 10000);
+    if (Array.isArray(data) && data.length > 0) {
+      const normalized = normalizeStatusRows(data);
+      if (normalized.length > 0) {
+        cachedStatusSnapshots = normalized;
+        cachedStatusFetchedAt = Date.now();
+      }
+    }
+  } catch (err) {
+    console.warn('Server Status sheet refresh warning:', err instanceof Error ? err.message : err);
+  }
+  return cachedStatusSnapshots;
+}
+
+export async function fetchDisruptionsSheetFromTflFeed(): Promise<ServerDisruptionItem[]> {
+  const now = Date.now();
+  if (cachedDisruptions.length > 0 && now - cachedDisruptionsFetchedAt < CACHE_TTL_MS) {
+    return cachedDisruptions;
+  }
+  try {
+    const data = await fetchJsonWithTimeout(DISRUPTIONS_SHEET_URL, 9000);
+    if (Array.isArray(data) && data.length > 0) {
+      const normalized = normalizeDisruptionRows(data);
+      if (normalized.length > 0) {
+        cachedDisruptions = normalized;
+        cachedDisruptionsFetchedAt = Date.now();
+      }
+    }
+  } catch (err) {
+    console.warn('Server Disruptions sheet refresh warning:', err instanceof Error ? err.message : err);
+  }
+  return cachedDisruptions;
+}
+
+export async function fetchMapStationsFromTflFeed(
+  fallbackLines: ServerLineStatusItem[] = []
+): Promise<ServerStationItem[]> {
+  const now = Date.now();
+  if (cachedMapStations.length > 0 && now - cachedMapFetchedAt < CACHE_TTL_MS) {
+    return cachedMapStations;
+  }
+  try {
+    const data = await fetchJsonWithTimeout(MAP_FEED_URL, 6000);
+    if (data && typeof data === 'object' && Array.isArray((data as { stations?: unknown[] }).stations)) {
+      const rawStations = (data as { stations: unknown[] }).stations;
+      cachedMapStations = rawStations
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+        .map((s) => ({
+          name: String(s.name || ''),
+          lat: typeof s.lat === 'number' ? s.lat : undefined,
+          lon: typeof s.lon === 'number' ? s.lon : undefined,
+          lines: Array.isArray(s.lines) ? s.lines.map((l) => normalizeLineName(String(l))) : [],
+          status: String(s.status || 'Unknown'),
+          severity: s.severity as number | string | undefined,
+          reason: String(s.reason || ''),
+        }))
+        .filter((s) => s.name.length > 0);
+      cachedMapFetchedAt = Date.now();
+    }
+  } catch {
+    // Fallback below derives full canonical station topology from live line status
+  }
+
+  if (cachedMapStations.length === 0) {
+    const derived = deriveStationsFromLines(
+      fallbackLines.map((l) => ({
+        line: l.line,
+        status: l.status,
+        severity: l.severity,
+        reason: l.reason,
+        updated: l.updated,
+      }))
+    );
+    return derived.map((st) => ({
+      name: st.name,
+      lat: st.lat,
+      lon: st.lon,
+      lines: (st.lines || []).map((l) => normalizeLineName(l)),
+      status: st.status,
+      severity: st.severity,
+      reason: st.reason,
+    }));
+  }
+  return cachedMapStations;
+}
+
+function normalizeStationsInput(raw: unknown[]): ServerStationItem[] {
+  return raw
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+    .map((s) => ({
+      name: String(s.name || ''),
+      lat: typeof s.lat === 'number' ? s.lat : undefined,
+      lon: typeof s.lon === 'number' ? s.lon : undefined,
+      lines: Array.isArray(s.lines) ? s.lines.map((l) => normalizeLineName(String(l))) : [],
+      status: String(s.status || 'Unknown'),
+      severity: s.severity as number | string | undefined,
+      reason: String(s.reason || ''),
+    }))
+    .filter((s) => s.name.length > 0);
+}
+
+function mergeSnapshots(
+  base: ServerStatusSnapshot[],
+  extra: ServerStatusSnapshot[]
+): ServerStatusSnapshot[] {
+  if (extra.length === 0) return base;
+  const map = new Map<string, ServerStatusSnapshot>();
+  base.forEach((s) => map.set(`${s.snapshotId}_${s.timestampMs}`, s));
+  extra.forEach((s) => map.set(`${s.snapshotId}_${s.timestampMs}`, s));
+  return Array.from(map.values()).sort((a, b) => a.timestampMs - b.timestampMs);
+}
+
+function mergeDisruptions(
+  base: ServerDisruptionItem[],
+  extra: ServerDisruptionItem[]
+): ServerDisruptionItem[] {
+  if (extra.length === 0) return base;
+  const map = new Map<string, ServerDisruptionItem>();
+  base.forEach((d) => map.set(`${d.snapshotId}-${d.line}-${d.event}-${d.timestampMs}`, d));
+  extra.forEach((d) => map.set(`${d.snapshotId}-${d.line}-${d.event}-${d.timestampMs}`, d));
+  return Array.from(map.values()).sort((a, b) => a.timestampMs - b.timestampMs);
+}
+
+function computeInMemoryRollupFallback(snapshots: ServerStatusSnapshot[]) {
+  const dailyMap = new Map<
+    string,
+    { dateLondon: string; lineName: string; totalChecks: number; goodChecks: number; disruptedChecks: number }
+  >();
+  const weeklyMap = new Map<
+    string,
+    { isoWeek: string; lineName: string; totalChecks: number; goodChecks: number; disruptedChecks: number }
+  >();
+  const hourlyMap = new Map<
+    string,
+    {
+      dateLondon: string;
+      hourLondon: number;
+      lineName: string;
+      totalChecks: number;
+      goodChecks: number;
+      disruptedChecks: number;
+    }
+  >();
+
+  for (const s of snapshots) {
+    for (const [lineName, status] of Object.entries(s.statuses)) {
+      if (!STANDARD_LINES.includes(lineName)) continue;
+      const isGood = getStatusSeverity(status) === 'good';
+
+      const dKey = `${s.dateLondon}|${lineName}`;
+      const d = dailyMap.get(dKey) || {
+        dateLondon: s.dateLondon,
+        lineName,
+        totalChecks: 0,
+        goodChecks: 0,
+        disruptedChecks: 0,
+      };
+      d.totalChecks++;
+      if (isGood) d.goodChecks++;
+      else d.disruptedChecks++;
+      dailyMap.set(dKey, d);
+
+      const wKey = `${s.isoWeek}|${lineName}`;
+      const w = weeklyMap.get(wKey) || {
+        isoWeek: s.isoWeek,
+        lineName,
+        totalChecks: 0,
+        goodChecks: 0,
+        disruptedChecks: 0,
+      };
+      w.totalChecks++;
+      if (isGood) w.goodChecks++;
+      else w.disruptedChecks++;
+      weeklyMap.set(wKey, w);
+
+      const hKey = `${s.dateLondon}|${s.hourLondon}|${lineName}`;
+      const h = hourlyMap.get(hKey) || {
+        dateLondon: s.dateLondon,
+        hourLondon: s.hourLondon,
+        lineName,
+        totalChecks: 0,
+        goodChecks: 0,
+        disruptedChecks: 0,
+      };
+      h.totalChecks++;
+      if (isGood) h.goodChecks++;
+      else h.disruptedChecks++;
+      hourlyMap.set(hKey, h);
+    }
+  }
+
+  const addPct = <T extends { totalChecks: number; goodChecks: number }>(r: T) => ({
+    ...r,
+    goodPct: r.totalChecks > 0 ? Math.round((r.goodChecks / r.totalChecks) * 1000) / 10 : 100,
+  });
+
+  return {
+    daily: Array.from(dailyMap.values())
+      .map(addPct)
+      .sort((a, b) => b.dateLondon.localeCompare(a.dateLondon) || a.lineName.localeCompare(b.lineName)),
+    weekly: Array.from(weeklyMap.values())
+      .map(addPct)
+      .sort((a, b) => b.isoWeek.localeCompare(a.isoWeek) || a.lineName.localeCompare(b.lineName)),
+    hourly: Array.from(hourlyMap.values())
+      .map(addPct)
+      .sort((a, b) => b.dateLondon.localeCompare(a.dateLondon) || a.hourLondon - b.hourLondon)
+      .slice(0, 400),
+  };
+}
+
+function readLocalEvalFile(): EvalBenchmarkReport | null {
+  try {
+    if (fs.existsSync(EVAL_RESULTS_FILE)) {
+      const raw = fs.readFileSync(EVAL_RESULTS_FILE, 'utf-8');
+      return JSON.parse(raw) as EvalBenchmarkReport;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function buildFullDataset(): Promise<ProjectDataset> {
+  const [liveLines, snapshots, disruptions] = await Promise.all([
+    fetchLiveLinesFromTflFeed(),
+    fetchStatusSheetFromTflFeed(),
+    fetchDisruptionsSheetFromTflFeed(),
+  ]);
+  const stations = await fetchMapStationsFromTflFeed(liveLines);
+
+  return {
+    liveLines,
+    stations,
+    snapshots,
+    disruptions,
+    dataTimestamp: liveLines[0]?.updated || new Date().toISOString(),
+  };
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '5mb' }));
+
+  // Basic health check
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, hasApiKey: Boolean(process.env.GEMINI_API_KEY) });
+  });
+
+  // Public Data Engineering & Analytics Hub summary (Aggregated open TfL telemetry; zero DB secrets exposed)
+  app.get('/api/analytics/hub', async (_req, res) => {
+    try {
+      const dataset = await buildFullDataset();
+
+      // Fetch SQL warehouse rollups cleanly if seeded, with graceful aggregate fallback
+      let warehouseTotals = {
+        totalLineRows: dataset.snapshots.reduce((s, r) => s + Object.keys(r.statuses).length, 0),
+        distinctSnapshots: dataset.snapshots.length,
+        totalDisruptionEvents: dataset.disruptions.length,
+        minDate: dataset.snapshots[0]?.dateLondon || null,
+        maxDate: dataset.snapshots[dataset.snapshots.length - 1]?.dateLondon || null,
+        newestTimestampUtc: dataset.snapshots[dataset.snapshots.length - 1]?.timestampUtc || null,
+      };
+      let rollups = computeInMemoryRollupFallback(dataset.snapshots);
+      let recentRuns = tflCollector.recentRuns;
+
+      try {
+        const dbRollups = await getWarehouseRollupsFromDb();
+        if (dbRollups.totals.distinctSnapshots > 0) {
+          warehouseTotals = dbRollups.totals;
+          rollups = {
+            daily: dbRollups.daily,
+            weekly: dbRollups.weekly,
+            hourly: dbRollups.hourly,
+          };
+        }
+        if (dbRollups.recentIngestionRuns.length > 0) {
+          recentRuns = dbRollups.recentIngestionRuns.map((r) => ({
+            ...r,
+            status: r.status === 'error' ? 'error' : 'ok',
+          }));
+        }
+      } catch {
+        // Fallback already computed above; keep UI resilient
+      }
+
+      const failRunsCount = recentRuns.filter((r) => r.status === 'error').length;
+      const okRunsCount = recentRuns.filter((r) => r.status === 'ok').length;
+      const dataQuality = computeDataQualityReport(dataset.snapshots, {
+        lastSuccessfulPullUtc:
+          tflCollector.lastSuccessfulPullUtc ||
+          recentRuns.find((r) => r.status === 'ok')?.finishedAt ||
+          null,
+        pollSuccessCount: Math.max(tflCollector.pollSuccessCount, okRunsCount),
+        pollFailureCount: Math.max(tflCollector.pollFailureCount, failRunsCount),
+        recentRuns,
+      });
+
+      const leadInsight = computeLeadInsightReport(dataset.snapshots, dataset.disruptions);
+      const causes = await buildCauseAnalyticsReport(dataset.disruptions, dataset.liveLines);
+      const forecast = buildForecastReport(dataset.snapshots);
+
+      let latestEval: EvalBenchmarkReport | null = null;
+      try {
+        const dbEval = await getLatestEvalRunFromDb();
+        if (dbEval?.resultsJson) {
+          latestEval = dbEval.resultsJson as EvalBenchmarkReport;
+        }
+      } catch {
+        // Fallback to local eval file
+      }
+      if (!latestEval) {
+        latestEval = readLocalEvalFile();
+      }
+
+      void syncLiveAndAnalyticsTablesToDb(dataset, forecast, latestEval).catch(() => {});
+
+      res.json({
+        generatedAt: new Date().toISOString(),
+        warehouse: {
+          totals: warehouseTotals,
+          daily: rollups.daily.slice(0, 120),
+          weekly: rollups.weekly.slice(0, 60),
+          hourly: rollups.hourly.slice(0, 160),
+        },
+        dataQuality,
+        leadInsight,
+        causes,
+        forecast,
+        latestEval,
+      });
+    } catch (err) {
+      console.error('Analytics hub error:', err);
+      res.status(500).json({ error: 'Unable to compute analytics hub telemetry.' });
+    }
+  });
+
+  // Area 1: Export CSV for Google Sheets viewer/export
+  app.get('/api/export/sheets.csv', async (req, res) => {
+    try {
+      const mode = String(req.query.mode || 'snapshots');
+      const snapshots = await fetchStatusSheetFromTflFeed();
+
+      if (mode === 'daily') {
+        const rollups = computeInMemoryRollupFallback(snapshots);
+        const header = 'date_london,line_name,total_checks,good_checks,disrupted_checks,good_pct';
+        const rows = rollups.daily.map(
+          (r) =>
+            `${r.dateLondon},"${r.lineName}",${r.totalChecks},${r.goodChecks},${r.disruptedChecks},${r.goodPct}`
+        );
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', 'attachment; filename="tfl_daily_aggregates.csv"');
+        res.send([header, ...rows].join('\n'));
+        return;
+      }
+
+      const csv = buildWideCsvFromSnapshots(snapshots, 2500);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="tfl_snapshots_export.csv"');
+      res.send(csv);
+    } catch (err) {
+      console.error('Export CSV error:', err);
+      res.status(500).json({ error: 'Failed to export CSV archive.' });
+    }
+  });
+
+  // Public Read-Only SQL Workbench Catalog & Query Endpoints (users/PII tables excluded; BEGIN READ ONLY enforced)
+  app.get('/api/db/schema', async (_req, res) => {
+    try {
+      const catalog = await getArrangedDatasetCatalog();
+      const liveTbl = catalog.datasets
+        .find((d) => d.id === 'tfl_live')
+        ?.tables.find((t) => t.tableName === 'current_line_status');
+      if ((liveTbl?.rowCount ?? 0) === 0) {
+        void (async () => {
+          try {
+            const dataset = await buildFullDataset();
+            const forecast = buildForecastReport(dataset.snapshots);
+            const dbEval = await getLatestEvalRunFromDb().catch(() => null);
+            const latestEval = (dbEval?.resultsJson as EvalBenchmarkReport) || readLocalEvalFile();
+            await syncLiveAndAnalyticsTablesToDb(dataset, forecast, latestEval);
+          } catch {
+            // background warm best-effort
+          }
+        })();
+      }
+      res.json(catalog);
+    } catch (err: unknown) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to load dataset catalog.',
+      });
+    }
+  });
+
+  app.post('/api/db/query', async (req, res) => {
+    try {
+      const rawSql = typeof req.body?.sql === 'string' ? req.body.sql : '';
+      const result = await executeReadOnlySqlQuery(rawSql);
+      res.json(result);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Query execution failed.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  // Protected Auth & Cloud SQL Warehouse Endpoints (Require Firebase Google Sign-In Bearer token)
+  app.get('/api/db/me', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await getOrCreateUser(
+        req.user!.uid,
+        req.user!.email || '',
+        req.user!.name
+      );
+      res.json({ user });
+    } catch (err: unknown) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Account sync failed.' });
+    }
+  });
+
+  app.post('/api/db/sync', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
+      const backfill = await tflCollector.backfillHistoricalArchiveToPostgres(true);
+      const livePoll = await tflCollector.pollLiveTflToPostgres();
+      res.json({
+        ok: true,
+        backfillSnapshotsWritten: backfill.snapshotsWritten,
+        backfillDisruptionsWritten: backfill.disruptionsWritten,
+        livePollWritten: livePoll.written,
+      });
+    } catch (err: unknown) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Warehouse sync failed.' });
+    }
+  });
+
+  app.post('/api/db/causes/classify', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
+      const dataset = await buildFullDataset();
+      const result = await classifyNewReasonsWithGemini(dataset.disruptions, dataset.liveLines, 50);
+      const report = await buildCauseAnalyticsReport(dataset.disruptions, dataset.liveLines);
+      res.json({ ok: true, ...result, report });
+    } catch (err: unknown) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Cause classification failed.',
+      });
+    }
+  });
+
+  app.patch('/api/db/causes/verify', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
+      const { reasonHash, category, humanVerified, verifiedNote } = req.body as {
+        reasonHash?: string;
+        category?: string;
+        humanVerified?: boolean;
+        verifiedNote?: string;
+      };
+      if (!reasonHash || !category || !CAUSE_CATEGORIES.includes(category as never)) {
+        res.status(400).json({ error: 'Valid reasonHash and standardized category are required.' });
+        return;
+      }
+      const updated = await verifyCauseLabelInDb({
+        reasonHash,
+        category,
+        humanVerified: humanVerified !== false,
+        verifiedByUid: req.user!.uid,
+        verifiedNote,
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'Classification entry not found in warehouse.' });
+        return;
+      }
+      res.json({ ok: true, updated });
+    } catch (err: unknown) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to verify cause label.',
+      });
+    }
+  });
+
+  app.post('/api/db/evals/run', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
+      const dataset = await buildFullDataset();
+      const maxQuestionsRaw = Number((req.body as { maxQuestions?: number })?.maxQuestions);
+      const maxQuestions =
+        !Number.isNaN(maxQuestionsRaw) && maxQuestionsRaw >= 5 && maxQuestionsRaw <= 50
+          ? maxQuestionsRaw
+          : 45;
+      const report = await runSignalBoxEvalBenchmark(dataset, {
+        runByUid: req.user!.uid,
+        maxQuestions,
+        persistToDb: true,
+      });
+      try {
+        fs.writeFileSync(EVAL_RESULTS_FILE, JSON.stringify(report, null, 2));
+      } catch {
+        // non-fatal
+      }
+      res.json({ ok: true, report });
+    } catch (err: unknown) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'SignalBox evaluation run failed.',
+      });
+    }
+  });
+
+  // Grounded Transport for London AI Chat endpoint with full dataset & tool access
+  app.post('/api/chat', async (req, res) => {
+    try {
+      const body = req.body as ChatRequestBody;
+      const incomingMessages = Array.isArray(body?.messages) ? body.messages : [];
+
+      if (incomingMessages.length === 0) {
+        res.status(400).json({ error: 'Please enter a question to ask the assistant.' });
+        return;
+      }
+
+      const latestMessage = incomingMessages[incomingMessages.length - 1];
+      if (!latestMessage || latestMessage.role !== 'user' || !latestMessage.content?.trim()) {
+        res.status(400).json({ error: 'Latest message must be a non-empty user query.' });
+        return;
+      }
+
+      const [serverLines, serverSnapshots, serverDisruptions] = await Promise.all([
+        fetchLiveLinesFromTflFeed(),
+        fetchStatusSheetFromTflFeed(),
+        fetchDisruptionsSheetFromTflFeed(),
+      ]);
+
+      const rawClientLines = Array.isArray(body?.context?.lines) ? body.context!.lines! : [];
+      const clientLines = normalizeLiveLineItems(rawClientLines);
+      const activeLines = serverLines.length > 0 ? serverLines : clientLines;
+
+      const serverStations = await fetchMapStationsFromTflFeed(activeLines);
+      const clientStations = Array.isArray(body?.context?.stations)
+        ? normalizeStationsInput(body.context!.stations!)
+        : [];
+      const activeStations = clientStations.length > 0 ? clientStations : serverStations;
+
+      const extraSnapshots = Array.isArray(body?.context?.extraSnapshots)
+        ? normalizeStatusRows(body.context!.extraSnapshots!)
+        : [];
+      const extraDisruptions = Array.isArray(body?.context?.extraDisruptions)
+        ? normalizeDisruptionRows(body.context!.extraDisruptions!)
+        : [];
+
+      const activeSnapshots = mergeSnapshots(serverSnapshots, extraSnapshots);
+      const activeDisruptions = mergeDisruptions(serverDisruptions, extraDisruptions);
+
+      const dataTimestamp =
+        activeLines[0]?.updated || body?.context?.lastUpdated || new Date().toISOString();
+
+      const dataset: ProjectDataset = {
+        liveLines: activeLines,
+        stations: activeStations,
+        snapshots: activeSnapshots,
+        disruptions: activeDisruptions,
+        dataTimestamp,
+        activeTab: body?.context?.activeTab,
+      };
+
+      const systemInstruction = buildSystemInstruction(dataset);
+
+      const baseContents: Content[] = incomingMessages
+        .filter((m) => m.content && m.content.trim().length > 0)
+        .slice(-14)
+        .map((m) => ({
+          role: m.role === 'assistant' ? ('model' as const) : ('user' as const),
+          parts: [{ text: m.content.trim() }],
+        }));
+
+      const ai = getAiClient();
+      const primaryModel = 'gemini-4-hydrogen';
+      const fallbackModel = 'gemini-3.1-flash-lite';
+      let usedModel = primaryModel;
+      let replyText: string;
+
+      try {
+        replyText = await runGroundedChatWithTools(
+          ai,
+          primaryModel,
+          systemInstruction,
+          baseContents,
+          dataset
+        );
+      } catch (primaryErr) {
+        const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+        if (msg.includes('503') || msg.includes('UNAVAILABLE')) {
+          usedModel = fallbackModel;
+          replyText = await runGroundedChatWithTools(
+            ai,
+            fallbackModel,
+            systemInstruction,
+            baseContents,
+            dataset
+          );
+        } else {
+          throw primaryErr;
+        }
+      }
+
+      const disruptedCount = activeLines.filter(
+        (l) => getStatusSeverity(l.status) !== 'good'
+      ).length;
+
+      res.json({
+        reply: replyText,
+        model: usedModel,
+        dataTimestamp,
+        lineCount: activeLines.length,
+        disruptedCount,
+        snapshotCount: activeSnapshots.length,
+        disruptionCount: activeDisruptions.length,
+        stationCount: activeStations.length,
+      });
+    } catch (err: unknown) {
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      console.error('Chat API error:', rawMessage);
+
+      let statusCode = 500;
+      let friendlyMessage =
+        'SignalBox could not complete your request right now. Please try again in a moment.';
+
+      if (rawMessage.includes('GEMINI_API_KEY is missing')) {
+        statusCode = 500;
+        friendlyMessage =
+          'Server API key is not configured. Please check GEMINI_API_KEY in Settings > Secrets.';
+      } else if (rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('400')) {
+        statusCode = 400;
+        friendlyMessage =
+          'The configured Gemini API key appears invalid. Please verify your API key in Settings > Secrets.';
+      } else if (rawMessage.includes('PERMISSION_DENIED') || rawMessage.includes('403')) {
+        statusCode = 403;
+        friendlyMessage =
+          'Permission denied by the Gemini API. Please check your API key permissions in Settings > Secrets.';
+      } else if (rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('429')) {
+        statusCode = 429;
+        friendlyMessage =
+          'Rate limit reached on the Gemini API. Please wait a few seconds before sending another question.';
+      } else if (rawMessage.includes('503') || rawMessage.includes('UNAVAILABLE')) {
+        statusCode = 503;
+        friendlyMessage =
+          'The Gemini AI service is temporarily experiencing high demand. Please retry in a few seconds.';
+      }
+
+      res.status(statusCode).json({ error: friendlyMessage });
+    }
+  });
+
+  // Vite middleware in development, static files in production
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Transport for London server listening on http://0.0.0.0:${PORT}`);
+
+    // Scheduled 60s TfL collector (starts after HTTP server is ready; no top-level DB probes or tight reconnect loops)
+    setTimeout(() => {
+      void ensureArrangedSqlDatasets().catch(() => {});
+      void tflCollector.backfillHistoricalArchiveToPostgres(false).catch(() => {});
+      void tflCollector.pollLiveTflToPostgres().catch(() => {});
+      void (async () => {
+        try {
+          const dataset = await buildFullDataset();
+          const forecast = buildForecastReport(dataset.snapshots);
+          const dbEval = await getLatestEvalRunFromDb().catch(() => null);
+          const latestEval = (dbEval?.resultsJson as EvalBenchmarkReport) || readLocalEvalFile();
+          await syncLiveAndAnalyticsTablesToDb(dataset, forecast, latestEval);
+        } catch {
+          // non-fatal background warm
+        }
+      })();
+    }, 5000);
+
+    setInterval(() => {
+      void tflCollector.pollLiveTflToPostgres().catch(() => {});
+    }, 60_000);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
