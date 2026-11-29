@@ -47,7 +47,7 @@ import {
   type AnalyticsHubPayload,
   type HubSection,
 } from './components/TflAnalyticsHub';
-import { TflProjectGuide } from './components/TflProjectGuide';
+import { TflProjectGuide, type GuideViewMode } from './components/TflProjectGuide';
 import { useAuth } from './context/AuthContext';
 import {
   RefreshCw,
@@ -112,10 +112,31 @@ function saveLocalStoredHistory(items: TubeHistoryItem[]) {
   }
 }
 
+function getInitialNavFromUrl(): {
+  tab: 'live' | 'map' | 'history' | 'analytics' | 'guide';
+  guideMode: GuideViewMode;
+} {
+  try {
+    const param = new URLSearchParams(window.location.search).get('tab')?.toLowerCase();
+    if (param === 'slides') return { tab: 'guide', guideMode: 'slides' };
+    if (param === 'guide') return { tab: 'guide', guideMode: 'docs' };
+    if (param === 'map' || param === 'history' || param === 'analytics' || param === 'live') {
+      return { tab: param, guideMode: 'slides' };
+    }
+  } catch {
+    // ignore
+  }
+  return { tab: 'live', guideMode: 'slides' };
+}
+
 export default function App() {
   const { user, signInWithGoogle, logout } = useAuth();
+  const initialNav = useMemo(() => getInitialNavFromUrl(), []);
   // Navigation tab state: 'live' | 'map' | 'history' | 'analytics' | 'guide'
-  const [activeTab, setActiveTab] = useState<'live' | 'map' | 'history' | 'analytics' | 'guide'>('live');
+  const [activeTab, setActiveTab] = useState<'live' | 'map' | 'history' | 'analytics' | 'guide'>(
+    initialNav.tab
+  );
+  const [guideMode, setGuideMode] = useState<GuideViewMode>(initialNav.guideMode);
   const [hubSection, setHubSection] = useState<HubSection>('insight');
   const [analyticsHubData, setAnalyticsHubData] = useState<AnalyticsHubPayload | null>(null);
   const [analyticsHubLoading, setAnalyticsHubLoading] = useState<boolean>(false);
@@ -1295,6 +1316,17 @@ export default function App() {
             stationCount={stations.length}
             snapshotCount={statusSnapshots.length}
             disruptionCount={disruptionEvents.length}
+            initialMode={guideMode}
+            onModeChange={(nextMode) => {
+              setGuideMode(nextMode);
+              try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', nextMode === 'slides' ? 'slides' : 'guide');
+                window.history.replaceState({}, '', url.toString());
+              } catch {
+                // ignore
+              }
+            }}
             onNavigateTab={(tab, section) => {
               if (section) setHubSection(section);
               setActiveTab(tab);
