@@ -17,6 +17,7 @@ import {
 
 const TFL_PUBLIC_STATUS_URL = 'https://api.tfl.gov.uk/Line/Mode/tube/Status?detail=true';
 const APPS_SCRIPT_BASE_URL =
+  process.env.TUBE_FEED_URL ||
   'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec';
 
 export interface PollRunMemoryEntry {

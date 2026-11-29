@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { db, pool } from '../db/index.ts';
+import { db, pool, withDbRetry } from '../db/index.ts';
 import {
   currentLineStatus,
   evalCaseResults,
@@ -122,6 +122,24 @@ const DATASET_META: Array<{
 const ALL_PUBLIC_EXPLORER_TABLES = DATASET_META.flatMap((d) => d.tables);
 
 let lastTelemetrySyncMs = 0;
+let syncInFlight: Promise<void> | null = null;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIdx < items.length) {
+      const idx = nextIdx++;
+      results[idx] = await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
 
 export async function ensureArrangedSqlDatasets(): Promise<void> {
   // Tables and analytical SQL views are provisioned cleanly in `public` via Drizzle schema.
@@ -133,89 +151,121 @@ export async function syncLiveAndAnalyticsTablesToDb(
   forecast: ForecastReport,
   latestEval: EvalBenchmarkReport | null
 ): Promise<void> {
+  if (syncInFlight) return syncInFlight;
   const now = Date.now();
   if (now - lastTelemetrySyncMs < 45_000) return;
   lastTelemetrySyncMs = now;
 
-  try {
-    if (dataset.liveLines.length > 0) {
-      await db.delete(currentLineStatus);
-      await db
-        .insert(currentLineStatus)
-        .values(
-          dataset.liveLines.map((l) => ({
-            lineName: l.line,
-            status: l.status,
-            severity: getStatusSeverity(l.status),
-            reason: l.reason || '',
-            closureText: l.closureText || '',
-            updatedAtUtc: l.updated || dataset.dataTimestamp || new Date().toISOString(),
-          }))
-        )
-        .onConflictDoNothing();
-    }
+  syncInFlight = (async () => {
+    try {
+      if (dataset.liveLines.length > 0) {
+        await withDbRetry(
+          () =>
+            db.transaction(async (tx) => {
+              await tx.delete(currentLineStatus);
+              await tx
+                .insert(currentLineStatus)
+                .values(
+                  dataset.liveLines.map((l) => ({
+                    lineName: l.line,
+                    status: l.status,
+                    severity: getStatusSeverity(l.status),
+                    reason: l.reason || '',
+                    closureText: l.closureText || '',
+                    updatedAtUtc: l.updated || dataset.dataTimestamp || new Date().toISOString(),
+                  }))
+                )
+                .onConflictDoNothing();
+            }),
+          'sync current_line_status'
+        );
+      }
 
-    if (dataset.stations.length > 0) {
-      await db.delete(tubeStations);
-      await db
-        .insert(tubeStations)
-        .values(
-          dataset.stations.map((st) => ({
-            stationName: st.name,
-            lat: Number(st.lat ?? 51.5074),
-            lon: Number(st.lon ?? -0.1278),
-            linesServed: st.lines.join(', '),
-            lineCount: st.lines.length,
-            status: st.status,
-            severity: getStatusSeverity(st.status),
-            reason: st.reason || '',
-          }))
-        )
-        .onConflictDoNothing();
-    }
+      if (dataset.stations.length > 0) {
+        await withDbRetry(
+          () =>
+            db.transaction(async (tx) => {
+              await tx.delete(tubeStations);
+              await tx
+                .insert(tubeStations)
+                .values(
+                  dataset.stations.map((st) => ({
+                    stationName: st.name,
+                    lat: Number(st.lat ?? 51.5074),
+                    lon: Number(st.lon ?? -0.1278),
+                    linesServed: st.lines.join(', '),
+                    lineCount: st.lines.length,
+                    status: st.status,
+                    severity: getStatusSeverity(st.status),
+                    reason: st.reason || '',
+                  }))
+                )
+                .onConflictDoNothing();
+            }),
+          'sync tube_stations'
+        );
+      }
 
-    if (forecast.next24hGrid.length > 0) {
-      await db.delete(forecastPredictions);
-      await db
-        .insert(forecastPredictions)
-        .values(
-          forecast.next24hGrid.map((cell) => ({
-            slotKey: `${cell.line}|${cell.weekday}|${cell.hourLondon}`,
-            lineName: cell.line,
-            weekday: cell.weekday,
-            hourLondon: cell.hourLondon,
-            hourLabel: cell.hourLabel,
-            naiveProbPct: cell.naiveProbPct,
-            gbdtProbPct: cell.gbdtProbPct,
-          }))
-        )
-        .onConflictDoNothing();
-    }
+      if (forecast.next24hGrid.length > 0) {
+        await withDbRetry(
+          () =>
+            db.transaction(async (tx) => {
+              await tx.delete(forecastPredictions);
+              await tx
+                .insert(forecastPredictions)
+                .values(
+                  forecast.next24hGrid.map((cell) => ({
+                    slotKey: `${cell.line}|${cell.weekday}|${cell.hourLondon}`,
+                    lineName: cell.line,
+                    weekday: cell.weekday,
+                    hourLondon: cell.hourLondon,
+                    hourLabel: cell.hourLabel,
+                    naiveProbPct: cell.naiveProbPct,
+                    gbdtProbPct: cell.gbdtProbPct,
+                  }))
+                )
+                .onConflictDoNothing();
+            }),
+          'sync forecast_predictions'
+        );
+      }
 
-    if (latestEval && latestEval.results.length > 0) {
-      await db.delete(evalCaseResults);
-      await db
-        .insert(evalCaseResults)
-        .values(
-          latestEval.results.map((r) => ({
-            caseId: r.id,
-            category: r.category,
-            question: r.question,
-            expectedValue: String(r.expectedValue),
-            groundTruthFormula: r.groundTruthFormula,
-            passed: Boolean(r.passed),
-            extractedMatch: r.extractedMatch || null,
-            missReason: r.missReason || null,
-            toolsCalled: (r.toolsCalled || []).join(', '),
-            latencyMs: r.latencyMs || 0,
-            runAt: latestEval.runAt ? new Date(latestEval.runAt) : new Date(),
-          }))
-        )
-        .onConflictDoNothing();
+      if (latestEval && latestEval.results.length > 0) {
+        await withDbRetry(
+          () =>
+            db.transaction(async (tx) => {
+              await tx.delete(evalCaseResults);
+              await tx
+                .insert(evalCaseResults)
+                .values(
+                  latestEval.results.map((r) => ({
+                    caseId: r.id,
+                    category: r.category,
+                    question: r.question,
+                    expectedValue: String(r.expectedValue),
+                    groundTruthFormula: r.groundTruthFormula,
+                    passed: Boolean(r.passed),
+                    extractedMatch: r.extractedMatch || null,
+                    missReason: r.missReason || null,
+                    toolsCalled: (r.toolsCalled || []).join(', '),
+                    latencyMs: r.latencyMs || 0,
+                    runAt: latestEval.runAt ? new Date(latestEval.runAt) : new Date(),
+                  }))
+                )
+                .onConflictDoNothing();
+            }),
+          'sync eval_case_results'
+        );
+      }
+    } catch (err) {
+      lastTelemetrySyncMs = 0;
+      console.warn('Could not sync tfl_live tables:', err);
+    } finally {
+      syncInFlight = null;
     }
-  } catch (err) {
-    console.warn('Could not sync tfl_live tables:', err);
-  }
+  })();
+
+  return syncInFlight;
 }
 
 let cachedStoredValues: { fetchedAt: number; values: SqlStoredValuesMap } | null = null;
@@ -301,87 +351,97 @@ async function fetchStoredColumnValueHints(): Promise<SqlStoredValuesMap> {
     },
   ];
 
-  const entries = await Promise.all(
-    queries.map(async ({ key, sql }) => {
-      try {
-        const res = await pool.query<{ val: string }>(sql);
-        return [key, res.rows.map((r) => String(r.val)).filter(Boolean)] as [string, string[]];
-      } catch {
-        return [key, []] as [string, string[]];
-      }
-    })
-  );
+  const entries = await mapWithConcurrency(queries, 3, async ({ key, sql }) => {
+    try {
+      const res = await withDbRetry(() => pool.query<{ val: string }>(sql), `hint ${key}`);
+      return [key, res.rows.map((r) => String(r.val)).filter(Boolean)] as [string, string[]];
+    } catch {
+      return [key, []] as [string, string[]];
+    }
+  });
 
   const values: SqlStoredValuesMap = Object.fromEntries(entries);
   cachedStoredValues = { fetchedAt: now, values };
   return values;
 }
 
+let inFlightCatalog: Promise<{
+  datasets: SqlDatasetInfo[];
+  storedValues: SqlStoredValuesMap;
+}> | null = null;
+
 export async function getArrangedDatasetCatalog(): Promise<{
   datasets: SqlDatasetInfo[];
   storedValues: SqlStoredValuesMap;
 }> {
-  const colRes = await pool.query<{
-    table_name: string;
-    column_name: string;
-    data_type: string;
-    is_nullable: string;
-    ordinal_position: number;
-  }>(
-    `
-    SELECT table_name, column_name, data_type, is_nullable, ordinal_position
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = ANY($1::text[])
-    ORDER BY table_name, ordinal_position
-  `,
-    [ALL_PUBLIC_EXPLORER_TABLES]
-  );
+  if (inFlightCatalog) return inFlightCatalog;
 
-  const [countPairs, storedValues] = await Promise.all([
-    Promise.all(
-      ALL_PUBLIC_EXPLORER_TABLES.map((tbl) =>
-        pool
-          .query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM public."${tbl}"`)
-          .then((r) => [tbl, r.rows[0]?.cnt ?? 0] as [string, number])
-          .catch(() => [tbl, 0] as [string, number])
-      )
-    ),
-    fetchStoredColumnValueHints(),
-  ]);
-  const countMap = new Map<string, number>(countPairs);
+  inFlightCatalog = (async () => {
+    const colRes = await withDbRetry(
+      () =>
+        pool.query<{
+          table_name: string;
+          column_name: string;
+          data_type: string;
+          is_nullable: string;
+          ordinal_position: number;
+        }>(
+          `
+          SELECT table_name, column_name, data_type, is_nullable, ordinal_position
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = ANY($1::text[])
+          ORDER BY table_name, ordinal_position
+        `,
+          [ALL_PUBLIC_EXPLORER_TABLES]
+        ),
+      'getArrangedDatasetCatalog columns'
+    );
 
-  const colsByTable = new Map<string, SqlColumnInfo[]>();
-  for (const row of colRes.rows) {
-    const list = colsByTable.get(row.table_name) || [];
-    list.push({
-      columnName: row.column_name,
-      dataType: row.data_type,
-      isNullable: row.is_nullable === 'YES',
-    });
-    colsByTable.set(row.table_name, list);
-  }
+    const countPairs = await mapWithConcurrency(ALL_PUBLIC_EXPLORER_TABLES, 3, (tbl) =>
+      withDbRetry(() => pool.query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM public."${tbl}"`), `count ${tbl}`)
+        .then((r) => [tbl, r.rows[0]?.cnt ?? 0] as [string, number])
+        .catch(() => [tbl, 0] as [string, number])
+    );
+    const storedValues = await fetchStoredColumnValueHints();
+    const countMap = new Map<string, number>(countPairs);
 
-  const datasets: SqlDatasetInfo[] = DATASET_META.map((ds) => ({
-    id: ds.id,
-    label: ds.id,
-    title: ds.title,
-    description: ds.description,
-    tables: ds.tables.map((tbl) => {
-      const fullName = `${ds.id}.${tbl}`;
-      return {
-        datasetId: ds.id,
-        tableName: tbl,
-        fullName,
-        tableType: ds.id === 'tfl_analytics' ? 'VIEW' : 'BASE TABLE',
-        rowCount: countMap.get(tbl) ?? 0,
-        description: TABLE_DESCRIPTIONS[fullName] || '',
-        columns: colsByTable.get(tbl) || [],
-      };
-    }),
-  }));
+    const colsByTable = new Map<string, SqlColumnInfo[]>();
+    for (const row of colRes.rows) {
+      const list = colsByTable.get(row.table_name) || [];
+      list.push({
+        columnName: row.column_name,
+        dataType: row.data_type,
+        isNullable: row.is_nullable === 'YES',
+      });
+      colsByTable.set(row.table_name, list);
+    }
 
-  return { datasets, storedValues };
+    const datasets: SqlDatasetInfo[] = DATASET_META.map((ds) => ({
+      id: ds.id,
+      label: ds.id,
+      title: ds.title,
+      description: ds.description,
+      tables: ds.tables.map((tbl) => {
+        const fullName = `${ds.id}.${tbl}`;
+        return {
+          datasetId: ds.id,
+          tableName: tbl,
+          fullName,
+          tableType: ds.id === 'tfl_analytics' ? 'VIEW' : 'BASE TABLE',
+          rowCount: countMap.get(tbl) ?? 0,
+          description: TABLE_DESCRIPTIONS[fullName] || '',
+          columns: colsByTable.get(tbl) || [],
+        };
+      }),
+    }));
+
+    return { datasets, storedValues };
+  })().finally(() => {
+    inFlightCatalog = null;
+  });
+
+  return inFlightCatalog;
 }
 
 /**
@@ -707,7 +767,7 @@ export async function executeReadOnlySqlQuery(rawSql: string): Promise<SqlQueryR
     throw new Error(check.error || 'Invalid SQL query.');
   }
 
-  const client: PoolClient = await pool.connect();
+  const client: PoolClient = await withDbRetry(() => pool.connect(), 'executeReadOnlySqlQuery.connect');
   client.on('error', () => {});
 
   const startedAt = Date.now();

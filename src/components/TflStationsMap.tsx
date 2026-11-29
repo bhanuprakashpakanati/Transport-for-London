@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { TubeLineStatus, TubeStation } from '../types/tfl';
 import { getStationColor, getLineConfig, normalizeLineName, formatRelativeTime } from '../data/tflLineConfigs';
-import { IsometricCutaway3D } from './TflIsometricCutaway3D';
+import { CityMap3D } from './TflCityMap3D';
 import {
   Search,
   RefreshCw,
@@ -430,7 +430,7 @@ export const StationsMap: React.FC<StationsMapProps> = ({
               }`}
             >
               <Box className="w-3.5 h-3.5" />
-              <span>3D Cutaway</span>
+              <span>3D City Map</span>
             </button>
             <button
               type="button"
@@ -447,7 +447,7 @@ export const StationsMap: React.FC<StationsMapProps> = ({
           </div>
 
           <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-            {mapMode === 'cutaway' ? 'Isometric Depth Diagram' : 'London Underground Map'}
+            {mapMode === 'cutaway' ? '3D London City Transit Map' : 'London Underground Map'}
           </h2>
 
           {/* Synced Period or Last updated metadata */}
@@ -727,9 +727,9 @@ export const StationsMap: React.FC<StationsMapProps> = ({
         </div>
       )}
 
-      {/* Viewport 1: True WebGL 3D Isometric Depth Cutaway */}
+      {/* Viewport 1: 3D London City Transit Map */}
       {mapMode === 'cutaway' && (
-        <IsometricCutaway3D
+        <CityMap3D
           stations={categoryFilteredStations}
           lines={lines}
           selectedStation={selectedStation}
@@ -903,10 +903,10 @@ export const StationsMap: React.FC<StationsMapProps> = ({
         <div className="absolute inset-0 z-30 bg-slate-950/80 flex flex-col items-center justify-center p-6 text-center text-white">
           <RefreshCw className="w-8 h-8 text-sky-400 animate-spin mb-3" />
           <h3 className="font-bold text-base">
-            Building 3D London Underground Cutaway...
+            Building 3D London City Transit Map...
           </h3>
           <p className="text-xs text-slate-300 mt-1 max-w-xs">
-            Loading live station shafts and tunnel depth telemetry across Greater London.
+            Loading 3D London buildings, Thames corridors, and live TfL station telemetry.
           </p>
         </div>
       )}

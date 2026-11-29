@@ -2,20 +2,12 @@ import type { LineMeta, StatusSeverity } from '../types/tfl.ts';
 
 export type { StatusSeverity };
 
-export const TUBE_API_URL =
-  'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec';
-
-export const TUBE_HISTORY_URL =
-  'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec?history=7';
-
-export const TUBE_MAP_URL =
-  'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec?map=1';
-
-export const TUBE_STATUS_SHEET_URL =
-  'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec?status=3650';
-
-export const TUBE_DISRUPTIONS_SHEET_URL =
-  'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec?disruptions=3650';
+// Proxied through firewall-protected server endpoints so upstream sheet endpoints stay hidden from browser bundles
+export const TUBE_API_URL = '/api/tfl/live';
+export const TUBE_HISTORY_URL = '/api/tfl/history';
+export const TUBE_MAP_URL = '/api/tfl/stations';
+export const TUBE_STATUS_SHEET_URL = '/api/tfl/archive?type=status';
+export const TUBE_DISRUPTIONS_SHEET_URL = '/api/tfl/archive?type=disruptions';
 
 export const STANDARD_TUBE_LINES = [
   'Bakerloo',

@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "ShowcaseMeta": {
+      "title": "ShowcaseMeta",
+      "description": "Public showcase release banner and live synchronization metadata controlled exclusively by the verified platform owner.",
+      "type": "object",
+      "properties": {
+        "bannerText": {
+          "type": "string",
+          "description": "Live announcement text displayed at the top of the public Slides showcase.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "releaseTag": {
+          "type": "string",
+          "description": "Short version or release label such as Live v2.4.",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9._\\-\\s]+$"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the live announcement banner is visible to public visitors."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Must be true for public read-only showcase visibility."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore timestamp matching request.time."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the verified owner performing the update.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "bannerText",
+        "releaseTag",
+        "enabled",
+        "isPublic",
+        "updatedAt",
+        "updatedByUid"
+      ]
+    },
+    "SlideOverride": {
+      "title": "SlideOverride",
+      "description": "Owner-published live copy and highlight overrides layered over baseline project slides on ?tab=slides.",
+      "type": "object",
+      "properties": {
+        "slideId": {
+          "type": "string",
+          "description": "Canonical slide identifier matching the slide deck keys.",
+          "enum": [
+            "what",
+            "why",
+            "how",
+            "page_live",
+            "page_map",
+            "page_history",
+            "page_analytics",
+            "page_signalbox"
+          ],
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z_]+$"
+        },
+        "eyebrow": {
+          "type": "string",
+          "description": "Short slide section eyebrow label.",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "description": "Main headline displayed on the slide.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise executive summary paragraph for the slide.",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "ctaLabel": {
+          "type": "string",
+          "description": "Primary action button label on the slide.",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "bullets": {
+          "type": "array",
+          "description": "Bounded list (max 5) of { heading, text } highlight cards for the slide."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Explicit publication marker required for public showcase list queries."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore timestamp matching request.time."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the verified owner who published this override.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "slideId",
+        "eyebrow",
+        "title",
+        "summary",
+        "ctaLabel",
+        "bullets",
+        "isPublic",
+        "updatedAt",
+        "updatedByUid"
+      ]
+    }
+  },
+  "firestore": {
+    "/showcase_meta/{docId}": {
+      "schema": {
+        "$ref": "#/entities/ShowcaseMeta"
+      },
+      "description": "Stores live showcase release metadata at /showcase_meta/current for instant public slide banners."
+    },
+    "/slide_overrides/{slideId}": {
+      "schema": {
+        "$ref": "#/entities/SlideOverride"
+      },
+      "description": "Stores live owner-managed slide content overrides keyed by canonical slide ID."
+    }
+  }
+}

@@ -220,6 +220,39 @@ export default function App() {
     return () => clearInterval(clockInterval);
   }, []);
 
+  // Deter automated view-source / page-save / casual right-click cloning outside interactive inputs
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return Boolean(
+        el &&
+          (el.tagName === 'INPUT' ||
+            el.tagName === 'TEXTAREA' ||
+            el.isContentEditable)
+      );
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      if (!isEditable(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleBlockedShortcut = (e: KeyboardEvent) => {
+      if (isEditable(e.target)) return;
+      if ((e.ctrlKey || e.metaKey) && ['u', 'U', 's', 'S'].includes(e.key)) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('keydown', handleBlockedShortcut);
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('keydown', handleBlockedShortcut);
+    };
+  }, []);
+
   // Fetch live line status
   const fetchLineStatus = useCallback(async (isManual: boolean = false) => {
     if (isManual) {
@@ -513,6 +546,7 @@ export default function App() {
         if (prev <= 1) {
           refreshLiveAndMap(false);
           fetchHistory(false);
+          fetchAnalyticsHub();
           return LIVE_MAP_REFRESH_SECONDS;
         }
         return prev - 1;
@@ -524,7 +558,7 @@ export default function App() {
         clearInterval(countdownTimerRef.current);
       }
     };
-  }, [refreshLiveAndMap, fetchHistory]);
+  }, [refreshLiveAndMap, fetchHistory, fetchAnalyticsHub]);
 
   // Keep secondary reference cleaned up
   useEffect(() => {
@@ -777,6 +811,15 @@ export default function App() {
   const headerLastUpdatedStr = lastUpdated
     ? lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : 'Connecting...';
+
+  const delayedLineCount = useMemo(
+    () =>
+      lines.filter((line) => {
+        const sev = getStatusSeverity(line.status);
+        return sev === 'minor' || sev === 'severe';
+      }).length,
+    [lines]
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors font-sans antialiased selection:bg-[#0019A8] selection:text-white">
@@ -1313,9 +1356,17 @@ export default function App() {
         {activeTab === 'guide' && (
           <TflProjectGuide
             liveLineCount={lines.length}
+            delayedLineCount={delayedLineCount}
             stationCount={stations.length}
-            snapshotCount={statusSnapshots.length}
-            disruptionCount={disruptionEvents.length}
+            snapshotCount={Math.max(
+              statusSnapshots.length,
+              analyticsHubData?.warehouse?.totals?.distinctSnapshots || 0
+            )}
+            disruptionCount={Math.max(
+              disruptionEvents.length,
+              analyticsHubData?.warehouse?.totals?.totalDisruptionEvents || 0
+            )}
+            lastUpdated={lastUpdated}
             initialMode={guideMode}
             onModeChange={(nextMode) => {
               setGuideMode(nextMode);
@@ -1347,7 +1398,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span>Live, Map & Sheet: {HISTORY_REFRESH_SECONDS}s auto-refresh</span>
+            <span>Protected by Application Firewall · Built by Bhanu Prakash Pakanati · {HISTORY_REFRESH_SECONDS}s refresh</span>
           </div>
         </div>
       </footer>

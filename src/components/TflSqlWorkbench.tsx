@@ -8,6 +8,8 @@ import {
   Download,
   Eye,
   FolderOpen,
+  Lock,
+  LogIn,
   Play,
   Quote,
   RefreshCw,
@@ -15,6 +17,7 @@ import {
   Table2,
   XCircle,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import {
   getSqlAutocompleteSuggestions,
   type SqlAutocompleteResult,
@@ -171,6 +174,7 @@ function renderHighlightedLabel(label: string, range?: [number, number]): React.
 }
 
 export const TflSqlWorkbench: React.FC = () => {
+  const { user, getFreshToken, signInWithGoogle } = useAuth();
   const [datasets, setDatasets] = useState<SqlDatasetInfo[]>([]);
   const [storedValues, setStoredValues] = useState<SqlStoredValuesMap>({});
   const [schemaLoading, setSchemaLoading] = useState<boolean>(true);
@@ -228,15 +232,26 @@ export const TflSqlWorkbench: React.FC = () => {
     }
   }, []);
 
-  const runSqlQuery = useCallback(async (queryToRun?: string) => {
+  const runSqlQuery = useCallback(async (queryToRun?: string, promptSignIn = false) => {
     const sql = (queryToRun ?? sqlText).trim();
     if (!sql) return;
     setQueryRunning(true);
     setQueryError(null);
     try {
+      let token = await getFreshToken();
+      if (!token && promptSignIn) {
+        token = await signInWithGoogle();
+      }
+      if (!token) {
+        setQueryError('Sign in with Google to run live Cloud SQL queries.');
+        return;
+      }
       const res = await fetch('/api/db/query', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ sql }),
       });
       const json = (await res.json()) as SqlQueryResult & { error?: string };
@@ -250,13 +265,18 @@ export const TflSqlWorkbench: React.FC = () => {
     } finally {
       setQueryRunning(false);
     }
-  }, [sqlText]);
+  }, [getFreshToken, signInWithGoogle, sqlText]);
 
   useEffect(() => {
     void fetchSchemaCatalog();
-    void runSqlQuery(STARTER_QUERIES[0].sql);
+  }, [fetchSchemaCatalog]);
+
+  useEffect(() => {
+    if (user) {
+      void runSqlQuery(STARTER_QUERIES[0].sql, false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user?.uid]);
 
   const filteredDatasets = useMemo(() => {
     const q = schemaFilter.trim().toLowerCase();
@@ -394,10 +414,14 @@ export const TflSqlWorkbench: React.FC = () => {
     setSelectedTableKey(fullName);
     setSqlText(previewSql);
     setAcOpen(false);
-    void runSqlQuery(previewSql);
+    void runSqlQuery(previewSql, true);
   };
 
   const handleDownloadCsv = () => {
+    if (!user) {
+      setQueryError('Sign in with Google to export SQL result CSV files.');
+      return;
+    }
     if (!queryResult || queryResult.columns.length === 0) return;
     const escapeCell = (val: unknown) => {
       if (val === null || val === undefined) return '';
@@ -423,7 +447,7 @@ export const TflSqlWorkbench: React.FC = () => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       setAcOpen(false);
-      void runSqlQuery();
+      void runSqlQuery(undefined, true);
       return;
     }
 
@@ -663,7 +687,7 @@ export const TflSqlWorkbench: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setAcOpen(false);
-                  void runSqlQuery();
+                  void runSqlQuery(undefined, true);
                 }}
                 disabled={queryRunning}
                 className="px-4 py-2 rounded-lg bg-[#0019A8] hover:bg-[#001489] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer whitespace-nowrap"
@@ -678,6 +702,25 @@ export const TflSqlWorkbench: React.FC = () => {
             </div>
           </div>
 
+          {!user && (
+            <div className="px-3.5 py-2.5 border-b border-amber-200 dark:border-amber-900/50 bg-amber-50/90 dark:bg-amber-950/30 flex items-center justify-between gap-3 flex-wrap text-xs text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  Warehouse query execution is protected by firewall &amp; authentication. Sign in with Google to run live SQL queries.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle()}
+                className="px-3 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <LogIn className="w-3 h-3" />
+                <span>Sign in with Google</span>
+              </button>
+            </div>
+          )}
+
           {/* Starter Verification Queries */}
           <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex items-center gap-2 overflow-x-auto">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
@@ -690,7 +733,7 @@ export const TflSqlWorkbench: React.FC = () => {
                 onClick={() => {
                   setSqlText(tpl.sql);
                   setAcOpen(false);
-                  void runSqlQuery(tpl.sql);
+                  void runSqlQuery(tpl.sql, true);
                 }}
                 className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:border-[#0019A8] hover:text-[#0019A8] dark:hover:text-blue-400 cursor-pointer whitespace-nowrap shrink-0"
               >

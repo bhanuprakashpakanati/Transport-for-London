@@ -1,0 +1,62 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_REGION: asia-east1
+  SERVICE_NAME: tfl-telemetry-showcase
+
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies & verify build
+        run: |
+          npm ci
+          npm run lint
+          npx eslint firestore.rules
+          npx tsx firestore.rules.test.ts
+          npm run build
+
+      - name: Authenticate to Google Cloud via Workload Identity
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Deploy container to Cloud Run
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          region: ${{ env.GCP_REGION }}
+          source: .
+          flags: >-
+            --allow-unauthenticated
+            --port=3000
+          secrets: >-
+            GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY_SECRET }}:latest,
+            DATABASE_URL=${{ secrets.DATABASE_URL_SECRET }}:latest,
+            TUBE_FEED_URL=${{ secrets.TUBE_FEED_URL_SECRET }}:latest,
+            OWNER_EMAIL=${{ secrets.OWNER_EMAIL_SECRET }}:latest
+
+      - name: Output deployed service URL
+        run: echo "Deployed URL: ${{ steps.deploy.outputs.url }}"

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  CloudUpload,
   Copy,
   Cpu,
   Database,
@@ -15,12 +16,30 @@ import {
   History as HistoryIcon,
   Layers,
   MapPin,
+  Pencil,
   Presentation,
+  RotateCcw,
   ShieldCheck,
   Terminal,
   Workflow,
+  X,
 } from 'lucide-react';
 import type { HubSection } from './TflAnalyticsHub';
+import { useAuth } from '../context/AuthContext';
+import { isVerifiedOwnerUser } from '../lib/firebase';
+import {
+  formatReadableFirestoreError,
+  resetSlideOverride,
+  saveShowcaseBanner,
+  saveSlideOverride,
+  SLIDE_SCHEMA_LIMITS,
+  subscribeToShowcaseMeta,
+  subscribeToSlideOverrides,
+  type CanonicalSlideId,
+  type ShowcaseMeta,
+  type SlideBullet,
+  type SlideOverride,
+} from '../services/tflLiveSlides';
 
 export type GuidePageId =
   | 'overview'
@@ -34,9 +53,11 @@ export type GuideViewMode = 'docs' | 'slides';
 
 interface TflProjectGuideProps {
   liveLineCount: number;
+  delayedLineCount?: number;
   stationCount: number;
   snapshotCount: number;
   disruptionCount: number;
+  lastUpdated?: Date | null;
   initialMode?: GuideViewMode;
   onModeChange?: (mode: GuideViewMode) => void;
   onNavigateTab: (tab: 'live' | 'map' | 'history' | 'analytics', hubSection?: HubSection) => void;
@@ -68,8 +89,8 @@ const GUIDE_PAGES: GuideNavItem[] = [
   },
   {
     id: 'map',
-    label: 'Map & 3D Cutaway Tab',
-    subtitle: 'WebGL strata & 3D-tilted Leaflet',
+    label: '3D City Map & Street View',
+    subtitle: 'MapLibre 3D city & Leaflet street map',
     targetTab: 'map',
     icon: <MapPin className="w-4 h-4 text-[#0019A8] dark:text-blue-400" />,
   },
@@ -159,275 +180,428 @@ function SpecTable({
 }
 
 interface ProjectSlide {
-  id: string;
+  id: CanonicalSlideId;
   eyebrow: string;
   title: string;
   summary: string;
   accentColor: string;
-  bullets: Array<{ heading: string; text: string }>;
+  bullets: SlideBullet[];
   specs: Array<{ label: string; value: string }>;
   targetTab?: 'live' | 'map' | 'history' | 'analytics';
   targetHubSection?: HubSection;
   isChat?: boolean;
   ctaLabel: string;
+  isLiveSynced?: boolean;
+  syncedAtIso?: string | null;
 }
 
-const PROJECT_SLIDES: ProjectSlide[] = [
-  {
-    id: 'what',
-    eyebrow: 'Slide 01 · What Was Built',
-    title: 'Transport for London — Real-Time & Historical Telemetry Platform',
-    summary:
-      'An end-to-end London Underground telemetry product built in Google AI Studio that pairs live network status with minute-level historical analytics, 3D spatial views, SQL warehousing, ML forecasting, and a grounded AI assistant.',
-    accentColor: '#0019A8',
-    bullets: [
-      {
-        heading: 'Operational Live Board',
-        text: 'Tracks all 11 Tube lines on a 60s refresh cycle with disrupted-first sorting and ticket acceptance alerts.',
-      },
-      {
-        heading: '3D Cutaway & Street Map',
-        text: 'Inspect station delays across 5 underground depth strata in WebGL (Three.js) and on a tilted Leaflet map.',
-      },
-      {
-        heading: 'Warehouse, ML & Grounded AI',
-        text: 'Cloud SQL PostgreSQL rollups, Gemini cause classification, GBDT forecasting, SQL Workbench, and SignalBox chat.',
-      },
-    ],
-    specs: [
-      { label: 'Built With', value: 'Google AI Studio' },
-      { label: 'Coverage', value: '11 Lines · 87 Stations' },
-      { label: 'Database', value: 'Cloud SQL PostgreSQL' },
-    ],
-    targetTab: 'live',
-    ctaLabel: 'Open Live App Home',
-  },
-  {
-    id: 'why',
-    eyebrow: 'Slide 02 · Why We Built It',
-    title: 'Answering the Questions Standard Transit Trackers Forget',
-    summary:
-      'Most transit trackers only tell you what is delayed right now—once an incident clears, its history disappears. We built a persistent pipeline to answer when disruptions started, how long they lasted, which hours fail most, and where delays sit underground.',
-    accentColor: '#DC241F',
-    bullets: [
-      {
-        heading: 'Snapshots + Transitions Together',
-        text: 'Minute snapshots measure uptime % while started/changed/resolved events reveal true incident resolution times.',
-      },
-      {
-        heading: 'Beyond Spreadsheet Limits',
-        text: 'At ~525,000 rows/year, moving off Google Sheets alone into PostgreSQL avoids cell caps while preserving Sheets as a clean feed/viewer.',
-      },
-      {
-        heading: 'Verifiable Numbers Only',
-        text: 'SignalBox delegates all arithmetic to typed backend code & SQL views instead of letting an LLM guess numbers.',
-      },
-    ],
-    specs: [
-      { label: 'Core Question', value: 'MTTR & Failure Hours' },
-      { label: 'Timezone', value: 'Europe/London Synced' },
-      { label: 'Auditability', value: '45-Q Eval Benchmark' },
-    ],
-    targetTab: 'analytics',
-    targetHubSection: 'insight',
-    ctaLabel: 'See Lead Insight',
-  },
-  {
-    id: 'how',
-    eyebrow: 'Slide 03 · How It Was Built',
-    title: 'Google Sheets, Apps Script, Cloud SQL & React Full-Stack Pipeline',
-    summary:
-      'Google Sheets and Google Apps Script collect TfL status snapshots and transition logs every minute as JSON feeds. An Express TypeScript backend ingests them into Cloud SQL PostgreSQL and serves React 19, Three.js, Leaflet, and Gemini.',
-    accentColor: '#00782A',
-    bullets: [
-      {
-        heading: 'Google Sheets + Apps Script',
-        text: '60-second scheduled pulls write minute-level Status snapshots and Disruption transitions and expose simple JSON endpoints.',
-      },
-      {
-        heading: 'Cloud SQL PostgreSQL Warehouse',
-        text: 'Drizzle ORM schemas and 5 analytical SQL views compute daily, weekly, hourly, weekday-hour risk, and cause rollups.',
-      },
-      {
-        heading: 'Shared London Calendar Keys',
-        text: 'Client (tflSheetAnalytics.ts) and server (tflServerAnalytics.ts) share identical Europe/London bucketing so charts and AI agree.',
-      },
-    ],
-    specs: [
-      { label: 'Ingestion Cadence', value: 'Every 60 Seconds' },
-      { label: 'SQL Objects', value: '3 Datasets · 14 Tables' },
-      { label: 'Server Runtime', value: 'Express + Node 22' },
-    ],
-    targetTab: 'analytics',
-    targetHubSection: 'quality',
-    ctaLabel: 'Open Data Freshness',
-  },
-  {
-    id: 'page_live',
-    eyebrow: 'Slide 04 · Page 1 — Live Status Board',
-    title: 'All 11 London Underground Lines with Period-Synced Inspection',
-    summary:
-      'Displays live service badges, official line colors, route endpoints, search/status filters, and disrupted-first sorting. Selecting any past range in History syncs the entire board into Historical Period mode.',
-    accentColor: '#00782A',
-    bullets: [
-      {
-        heading: 'Non-Disruptive 60s Refresh',
-        text: 'Silent background polling preserves user search filters, view mode (Grid vs. Compact), and scroll position.',
-      },
-      {
-        heading: 'Actionable Disruption Parsing',
-        text: 'Surfaces closure notices, ticket acceptance instructions, and one-click notice copying on affected lines.',
-      },
-      {
-        heading: 'Last-Known-Good Resilience',
-        text: 'Caches recent history locally and shows non-blocking warning banners if an upstream feed temporarily drops.',
-      },
-    ],
-    specs: [
-      { label: 'Components', value: 'TflLineCard · NetworkStats' },
-      { label: 'Sync Mode', value: 'Live / Period Status' },
-      { label: 'Header Health', value: 'Completeness & Age' },
-    ],
-    targetTab: 'live',
-    ctaLabel: 'Open Live Status Tab',
-  },
-  {
-    id: 'page_map',
-    eyebrow: 'Slide 05 · Page 2 — Map & WebGL 3D Cutaway',
-    title: '5 Subterranean Depth Strata + 3D-Tilted London Street Map',
-    summary:
-      'Translates line alerts onto 87 Underground stations across two visualizers: a true Three.js WebGL geological cutaway from the River Thames down to Crossrail tunnels, and a tilted Leaflet street map.',
-    accentColor: '#0098D4',
-    bullets: [
-      {
-        heading: '5 Underground Depth Layers',
-        text: 'Separates Surface, Sub-Surface, Upper Deep Tube, Lower Deep Tube, and Crossrail with an interactive Explode Strata slider.',
-      },
-      {
-        heading: 'Interactive 3D Raycasting',
-        text: 'Orbit, pick camera presets, and click glowing station beacons to inspect impacted interchange lines.',
-      },
-      {
-        heading: 'Street Geography Overlay',
-        text: 'Switch to Leaflet mode to filter stations by individual line or isolate only currently disrupted stations.',
-      },
-    ],
-    specs: [
-      { label: '3D Engine', value: 'Three.js WebGL' },
-      { label: 'Street Map', value: 'Leaflet 3D-Tilted' },
-      { label: 'Station Topology', value: 'tflCutawayTopology.ts' },
-    ],
-    targetTab: 'map',
-    ctaLabel: 'Open Map & 3D Tab',
-  },
-  {
-    id: 'page_history',
-    eyebrow: 'Slide 06 · Page 3 — History & Disruptions',
-    title: 'Multi-Timeframe Reliability Charts & Incident Duration Logs',
-    summary:
-      'Turns raw minute snapshots and disruption state transitions into reliability leaderboards across Day, ISO Week, Month, Quarter, Year, and Custom date filters—paired with CSV import and archival export.',
-    accentColor: '#751056',
-    bullets: [
-      {
-        heading: 'Good Service & Severity Splits',
-        text: 'Breaks every line down into Good Service %, Minor Delays %, Severe/Suspended %, and incident counts.',
-      },
-      {
-        heading: 'Paired Resolution Math',
-        text: 'Matches started and resolved events per line to compute accurate mean time to resolution (MTTR) in minutes.',
-      },
-      {
-        heading: 'Cross-Tab Return to Live',
-        text: 'Picking any timeframe updates Status Board, Map, and 3D views simultaneously until you click Return to Live.',
-      },
-    ],
-    specs: [
-      { label: 'Timeframes', value: '6 Granularities' },
-      { label: 'Timeline Chart', value: 'TflHistoryTimelineChart' },
-      { label: 'CSV Export', value: 'GET /api/export/csv' },
-    ],
-    targetTab: 'history',
-    ctaLabel: 'Open History Tab',
-  },
-  {
-    id: 'page_analytics',
-    eyebrow: 'Slide 07 · Page 4 — Data & ML + SQL Workbench',
-    title: '6 Data Engineering Modules & Live PostgreSQL Query IDE',
-    summary:
-      'Combines Lead Insight, Freshness Monitoring, one-time Gemini Cause Labeling, Naive vs. GBDT Forecasting, a 45-question Eval Suite, and a Read-Only SQL Workbench with live schema + stored-value autocomplete.',
-    accentColor: '#0019A8',
-    bullets: [
-      {
-        heading: 'AI Cause Classification + Forecast',
-        text: 'Labels unique hashed disruption reasons once with Gemini and benchmarks GBDT disruption risk against last week’s baseline.',
-      },
-      {
-        heading: 'Read-Only SQL Workbench',
-        text: 'Explore 3 datasets (14 tables/views) with BigQuery backtick support, BEGIN READ ONLY guardrails, 500-row cap, and CSV export.',
-      },
-      {
-        heading: 'Live SQL Autocomplete',
-        text: 'Suggests datasets, dot-qualified tables, alias columns, keywords, and actual stored column values as you type.',
-      },
-    ],
-    specs: [
-      { label: 'SQL Endpoints', value: '/api/db/schema & query' },
-      { label: 'Safety Guard', value: 'READ ONLY · 8s Timeout' },
-      { label: 'Autocomplete', value: 'tflSqlAutocomplete.ts' },
-    ],
-    targetTab: 'analytics',
-    targetHubSection: 'sql',
-    ctaLabel: 'Open SQL Workbench',
-  },
-  {
-    id: 'page_signalbox',
-    eyebrow: 'Slide 08 · Page 5 — SignalBox AI & Honest Limits',
-    title: 'Tool-Grounded Gemini Assistant with Transparent Tradeoffs',
-    summary:
-      'SignalBox answers natural-language transit questions via POST /api/chat by calling typed backend query tools against live, historical, and PostgreSQL data—paired with honest reporting of accuracy and data-refresh limits.',
-    accentColor: '#D47B00',
-    bullets: [
-      {
-        heading: 'Code Does the Math',
-        text: 'Gemini invokes deterministic tools (live status, disrupted stations, history range, rankings, ML metrics) so numbers match charts.',
-      },
-      {
-        heading: 'Measured via 45-Q Eval Suite',
-        text: 'Benchmarked against ground-truth pandas/code answers with logged pass/fail diagnostics in eval_case_results.',
-      },
-      {
-        heading: 'Honest Operational Limits',
-        text: 'Live figures update on a 60-second sheet/poll cycle rather than sub-second streams, and complex queries should still be verified in charts.',
-      },
-    ],
-    specs: [
-      { label: 'Chat API', value: 'POST /api/chat' },
-      { label: 'Model', value: 'Gemini (Server-Side Key)' },
-      { label: 'Verification', value: '45-Question Suite' },
-    ],
-    isChat: true,
-    ctaLabel: 'Launch SignalBox Chat',
-  },
-];
+function formatLondonClock(date: Date | null | undefined): string {
+  if (!date) return 'Syncing live...';
+  try {
+    return `${date.toLocaleTimeString('en-GB', {
+      timeZone: 'Europe/London',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })} London`;
+  } catch {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+}
+
+function buildBaselineSlides(metrics: {
+  liveLineCount: number;
+  delayedLineCount: number;
+  stationCount: number;
+  snapshotCount: number;
+  disruptionCount: number;
+  londonTime: string;
+}): ProjectSlide[] {
+  const lineTotal = metrics.liveLineCount > 0 ? metrics.liveLineCount : 14;
+  const stationTotal = metrics.stationCount > 0 ? metrics.stationCount : 87;
+  const delayedCount = Math.max(0, metrics.delayedLineCount);
+  const delayedLabel =
+    delayedCount === 0
+      ? 'All Good Service'
+      : `${delayedCount} ${delayedCount === 1 ? 'Line' : 'Lines'} Delayed`;
+  const snapshotLabel = metrics.snapshotCount.toLocaleString();
+  const disruptionLabel = metrics.disruptionCount.toLocaleString();
+
+  return [
+    {
+      id: 'what',
+      eyebrow: 'Slide 01 · What Was Built',
+      title: 'Transport for London — Real-Time & Historical Telemetry Platform',
+      summary:
+        'An end-to-end London Underground & Rail telemetry product built in Google AI Studio pairing 60-second live network monitoring with a MapLibre GL 3D London City Transit Map, Cloud SQL warehousing, ML forecasting, SQL Workbench, and SignalBox AI.',
+      accentColor: '#0019A8',
+      bullets: [
+        {
+          heading: 'Operational Live Board',
+          text: `Tracks ${lineTotal} Tube & Rail lines on a 60s refresh cycle with disrupted-first sorting (${delayedLabel}) and ticket acceptance alerts.`,
+        },
+        {
+          heading: '3D City Transit Map',
+          text: 'MapLibre GL 3D extruded Central London blocks, River Thames geometry, 14 official TfL line corridors, and animated blue rail flows.',
+        },
+        {
+          heading: 'Warehouse, ML & Hardened API',
+          text: 'Cloud SQL PostgreSQL rollups, Gemini cause classification, GBDT forecasting, SQL Workbench, and application firewall protection.',
+        },
+      ],
+      specs: [
+        { label: 'Live Network', value: `${lineTotal} Lines · ${delayedLabel}` },
+        { label: 'Tracked Footprint', value: `${stationTotal} Stations · ${snapshotLabel} Snaps` },
+        { label: 'Telemetry Freshness', value: metrics.londonTime },
+      ],
+      targetTab: 'live',
+      ctaLabel: 'Open Live App Home',
+    },
+    {
+      id: 'why',
+      eyebrow: 'Slide 02 · Why We Built It',
+      title: 'Answering the Questions Standard Transit Trackers Forget',
+      summary:
+        'Most transit trackers only tell you what is delayed right now—once an incident clears, its history disappears. We built a persistent pipeline to answer when disruptions started, how long they lasted, which hours fail most, and where delays cluster across London.',
+      accentColor: '#DC241F',
+      bullets: [
+        {
+          heading: 'Snapshots + Transitions Together',
+          text: 'Minute snapshots measure uptime % while started/changed/resolved events reveal true incident resolution times.',
+        },
+        {
+          heading: 'Beyond Spreadsheet Limits',
+          text: 'At ~525,000 rows/year, moving off spreadsheet-only storage into Cloud SQL PostgreSQL avoids cell limits while keeping real-time ingest clean.',
+        },
+        {
+          heading: 'Verifiable Numbers Only',
+          text: 'SignalBox delegates all arithmetic to typed backend code & SQL views instead of letting an LLM guess numbers.',
+        },
+      ],
+      specs: [
+        { label: 'Core Metric', value: 'MTTR & Failure Hours' },
+        { label: 'Recorded Events', value: `${disruptionLabel} Disruptions` },
+        { label: 'Auditability', value: '45-Q Eval Benchmark' },
+      ],
+      targetTab: 'analytics',
+      targetHubSection: 'insight',
+      ctaLabel: 'See Lead Insight',
+    },
+    {
+      id: 'how',
+      eyebrow: 'Slide 03 · How It Was Built',
+      title: 'Protected Full-Stack Pipeline with Live Firestore Slide Sync',
+      summary:
+        'Server-side collectors ingest TfL status snapshots and transition logs every 60 seconds behind an application firewall. Express TypeScript writes to Cloud SQL PostgreSQL while React 19, MapLibre GL, and Firestore real-time listeners keep metrics and slides live.',
+      accentColor: '#00782A',
+      bullets: [
+        {
+          heading: 'Server-Side Ingestion + Firewall',
+          text: '60-second pulls stay strictly server-side behind Helmet/CSP, rate limits, and verified owner RBAC—with zero secrets exposed in browser bundles.',
+        },
+        {
+          heading: 'Cloud SQL PostgreSQL Warehouse',
+          text: 'Drizzle ORM schemas and 5 analytical SQL views compute daily, weekly, hourly, weekday-hour risk, and cause rollups.',
+        },
+        {
+          heading: 'Instant Live Showcase Sync',
+          text: 'Live TfL telemetry polls every 60s and Firestore real-time listeners push owner slide updates straight to public viewers without rebuilding.',
+        },
+      ],
+      specs: [
+        { label: 'Ingestion Cadence', value: 'Every 60 Seconds' },
+        { label: 'Security Posture', value: 'App Firewall + RBAC' },
+        { label: 'Last Live Sync', value: metrics.londonTime },
+      ],
+      targetTab: 'analytics',
+      targetHubSection: 'quality',
+      ctaLabel: 'Open Data Freshness',
+    },
+    {
+      id: 'page_live',
+      eyebrow: 'Slide 04 · Page 1 — Live Status Board',
+      title: `${lineTotal} London Underground & Rail Lines with Period-Synced Inspection`,
+      summary:
+        'Displays live service badges, official line colors, route endpoints, search/status filters, and disrupted-first sorting. Selecting any past range in History syncs the entire board into Historical Period mode.',
+      accentColor: '#00782A',
+      bullets: [
+        {
+          heading: 'Non-Disruptive 60s Refresh',
+          text: 'Silent background polling preserves user search filters, view mode (Grid vs. Compact), and scroll position.',
+        },
+        {
+          heading: 'Actionable Disruption Parsing',
+          text: 'Surfaces closure notices, ticket acceptance instructions, and one-click notice copying on affected lines.',
+        },
+        {
+          heading: 'Last-Known-Good Resilience',
+          text: 'Caches recent history locally and shows non-blocking warning notices if an upstream feed temporarily drops.',
+        },
+      ],
+      specs: [
+        { label: 'Current State', value: delayedLabel },
+        { label: 'Sync Mode', value: 'Live / Period Status' },
+        { label: 'Components', value: 'TflLineCard · NetworkStats' },
+      ],
+      targetTab: 'live',
+      ctaLabel: 'Open Live Status Tab',
+    },
+    {
+      id: 'page_map',
+      eyebrow: 'Slide 05 · Page 2 — 3D City Transit Map & Street View',
+      title: 'MapLibre GL 3D London Cityscape with Official TfL Line Colors',
+      summary:
+        'Translates live line alerts onto Central London geography using a MapLibre GL 3D city map with extruded buildings, the River Thames, official TfL corridor colors, and animated blue rail streams—paired with a street-level Leaflet overlay.',
+      accentColor: '#0098D4',
+      bullets: [
+        {
+          heading: '14 Official TfL Corridors',
+          text: 'Switch between TfL Line Colors and City Glow modes across Tube, Elizabeth line, Overground, and DLR routes with live delay emphasis.',
+        },
+        {
+          heading: '3D Cityscape & Rail Streams',
+          text: 'Orbits OpenFreeMap 3D extruded buildings, River Thames water polygons, official Roundel markers, and directional rail particle flows.',
+        },
+        {
+          heading: 'Interactive Station Filtering',
+          text: `Inspect ${stationTotal} London stations, fly to camera presets, filter by individual line, or isolate only currently disrupted interchanges.`,
+        },
+      ],
+      specs: [
+        { label: '3D Engine', value: 'MapLibre GL WebGL' },
+        { label: 'Street Map', value: 'Leaflet Interactive' },
+        { label: 'Corridor Data', value: 'tflCityMapCorridors.ts' },
+      ],
+      targetTab: 'map',
+      ctaLabel: 'Open 3D City Map',
+    },
+    {
+      id: 'page_history',
+      eyebrow: 'Slide 06 · Page 3 — History & Disruptions',
+      title: 'Multi-Timeframe Reliability Charts & Incident Duration Logs',
+      summary:
+        'Turns raw minute snapshots and disruption state transitions into reliability leaderboards across Day, ISO Week, Month, Quarter, Year, and Custom date filters—paired with CSV import and archival export.',
+      accentColor: '#751056',
+      bullets: [
+        {
+          heading: 'Good Service & Severity Splits',
+          text: 'Breaks every line down into Good Service %, Minor Delays %, Severe/Suspended %, and incident counts.',
+        },
+        {
+          heading: 'Paired Resolution Math',
+          text: 'Matches started and resolved events per line to compute accurate mean time to resolution (MTTR) in minutes.',
+        },
+        {
+          heading: 'Cross-Tab Return to Live',
+          text: 'Picking any timeframe updates Status Board and Map views simultaneously until you click Return to Live.',
+        },
+      ],
+      specs: [
+        { label: 'Warehouse Snapshots', value: snapshotLabel },
+        { label: 'Disruption Events', value: disruptionLabel },
+        { label: 'CSV Export', value: 'GET /api/export/csv' },
+      ],
+      targetTab: 'history',
+      ctaLabel: 'Open History Tab',
+    },
+    {
+      id: 'page_analytics',
+      eyebrow: 'Slide 07 · Page 4 — Data & ML + SQL Workbench',
+      title: '6 Data Engineering Modules & Live PostgreSQL Query IDE',
+      summary:
+        'Combines Lead Insight, Freshness Monitoring, one-time Gemini Cause Labeling, Naive vs. GBDT Forecasting, a 45-question Eval Suite, and a Read-Only SQL Workbench with live schema + stored-value autocomplete.',
+      accentColor: '#0019A8',
+      bullets: [
+        {
+          heading: 'AI Cause Classification + Forecast',
+          text: 'Labels unique hashed disruption reasons once with Gemini and benchmarks GBDT disruption risk against last week’s baseline.',
+        },
+        {
+          heading: 'Read-Only SQL Workbench',
+          text: 'Explore 3 datasets (14 tables/views) with BigQuery backtick support, BEGIN READ ONLY guardrails, 500-row cap, and CSV export.',
+        },
+        {
+          heading: 'Live SQL Autocomplete',
+          text: 'Suggests datasets, dot-qualified tables, alias columns, keywords, and actual stored column values as you type.',
+        },
+      ],
+      specs: [
+        { label: 'SQL Endpoints', value: '/api/db/schema & query' },
+        { label: 'Safety Guard', value: 'READ ONLY · 8s Timeout' },
+        { label: 'Autocomplete', value: 'tflSqlAutocomplete.ts' },
+      ],
+      targetTab: 'analytics',
+      targetHubSection: 'sql',
+      ctaLabel: 'Open SQL Workbench',
+    },
+    {
+      id: 'page_signalbox',
+      eyebrow: 'Slide 08 · Page 5 — SignalBox AI & Security Limits',
+      title: 'Tool-Grounded Gemini Assistant with Transparent Safeguards',
+      summary:
+        'SignalBox answers natural-language transit questions via POST /api/chat by calling typed backend query tools against live, historical, and PostgreSQL data—paired with honest operational tradeoffs and firewall protection.',
+      accentColor: '#D47B00',
+      bullets: [
+        {
+          heading: 'Code Does the Math',
+          text: 'Gemini invokes deterministic tools (live status, disrupted stations, history range, rankings, ML metrics) so numbers match charts.',
+        },
+        {
+          heading: 'Hardened Production Guardrails',
+          text: 'Server-side API keys, CSP/security headers, stripped production sourcemaps, owner-gated writes, and zero-trust Firestore rules.',
+        },
+        {
+          heading: 'Honest Operational Limits',
+          text: 'Live figures update on a 60-second poll cycle rather than sub-second streams, and complex queries should still be verified in charts.',
+        },
+      ],
+      specs: [
+        { label: 'Chat API', value: 'POST /api/chat' },
+        { label: 'Model', value: 'Gemini (Server-Side Key)' },
+        { label: 'Verification', value: '45-Question Suite' },
+      ],
+      isChat: true,
+      ctaLabel: 'Launch SignalBox Chat',
+    },
+  ];
+}
 
 export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
   liveLineCount,
+  delayedLineCount = 0,
   stationCount,
   snapshotCount,
   disruptionCount,
+  lastUpdated = null,
   initialMode = 'docs',
   onModeChange,
   onNavigateTab,
   onOpenChat,
 }) => {
+  const { user } = useAuth();
+  const isOwner = isVerifiedOwnerUser(user);
+
   const [viewMode, setViewMode] = useState<GuideViewMode>(initialMode);
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
   const [copiedSlideUrl, setCopiedSlideUrl] = useState<boolean>(false);
   const [activePage, setActivePage] = useState<GuidePageId>('overview');
 
+  // Firestore real-time state
+  const [showcaseMeta, setShowcaseMeta] = useState<ShowcaseMeta | null>(null);
+  const [slideOverrides, setSlideOverrides] = useState<Record<string, SlideOverride>>({});
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  // Owner Live Slide Editor & Deploy Status drawers
+  const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
+  const [editorMode, setEditorMode] = useState<'slide' | 'banner'>('slide');
+  const [isDeployDrawerOpen, setIsDeployDrawerOpen] = useState<boolean>(false);
+
+  // Draft state for slide override editing
+  const [draftEyebrow, setDraftEyebrow] = useState<string>('');
+  const [draftTitle, setDraftTitle] = useState<string>('');
+  const [draftSummary, setDraftSummary] = useState<string>('');
+  const [draftCtaLabel, setDraftCtaLabel] = useState<string>('');
+  const [draftBullets, setDraftBullets] = useState<SlideBullet[]>([]);
+
+  // Draft state for live showcase banner editing
+  const [draftReleaseTag, setDraftReleaseTag] = useState<string>('Live v2.4');
+  const [draftBannerText, setDraftBannerText] = useState<string>('');
+  const [draftBannerEnabled, setDraftBannerEnabled] = useState<boolean>(true);
+
+  const [isSavingLive, setIsSavingLive] = useState<boolean>(false);
+  const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   useEffect(() => {
     setViewMode(initialMode);
   }, [initialMode]);
+
+  useEffect(() => {
+    const unsubMeta = subscribeToShowcaseMeta(
+      (meta) => {
+        setShowcaseMeta(meta);
+        setSyncNotice(null);
+      },
+      (msg) => setSyncNotice(msg)
+    );
+    const unsubSlides = subscribeToSlideOverrides(
+      (overrides) => {
+        setSlideOverrides(overrides);
+        setSyncNotice(null);
+      },
+      (msg) => setSyncNotice(msg)
+    );
+    return () => {
+      unsubMeta();
+      unsubSlides();
+    };
+  }, []);
+
+  const londonTimeStr = useMemo(() => formatLondonClock(lastUpdated), [lastUpdated]);
+
+  const slides = useMemo<ProjectSlide[]>(() => {
+    const baseline = buildBaselineSlides({
+      liveLineCount,
+      delayedLineCount,
+      stationCount,
+      snapshotCount,
+      disruptionCount,
+      londonTime: londonTimeStr,
+    });
+    return baseline.map((slide) => {
+      const override = slideOverrides[slide.id];
+      if (!override) return slide;
+      return {
+        ...slide,
+        eyebrow: override.eyebrow || slide.eyebrow,
+        title: override.title || slide.title,
+        summary: override.summary || slide.summary,
+        ctaLabel: override.ctaLabel || slide.ctaLabel,
+        bullets: override.bullets.length > 0 ? override.bullets : slide.bullets,
+        isLiveSynced: true,
+        syncedAtIso: override.updatedAtIso,
+      };
+    });
+  }, [
+    liveLineCount,
+    delayedLineCount,
+    stationCount,
+    snapshotCount,
+    disruptionCount,
+    londonTimeStr,
+    slideOverrides,
+  ]);
+
+  const currentSlide = slides[activeSlideIdx] || slides[0];
+
+  // Hydrate editor drafts whenever active slide or editor modal opens
+  const loadSlideIntoEditor = (slide: ProjectSlide) => {
+    setDraftEyebrow(slide.eyebrow);
+    setDraftTitle(slide.title);
+    setDraftSummary(slide.summary);
+    setDraftCtaLabel(slide.ctaLabel);
+    setDraftBullets(slide.bullets.slice(0, 3).map((b) => ({ ...b })));
+  };
+
+  const openEditor = (tab: 'slide' | 'banner') => {
+    setEditorMode(tab);
+    setSaveFeedback(null);
+    loadSlideIntoEditor(currentSlide);
+    setDraftReleaseTag(showcaseMeta?.releaseTag || 'Live v2.4');
+    setDraftBannerText(
+      showcaseMeta?.bannerText ||
+        'MapLibre 3D London City Transit Map with 14 official TfL colors and real-time telemetry is now live.'
+    );
+    setDraftBannerEnabled(showcaseMeta ? showcaseMeta.enabled : true);
+    setIsDeployDrawerOpen(false);
+    setIsEditorOpen(true);
+  };
+
+  useEffect(() => {
+    if (isEditorOpen && editorMode === 'slide') {
+      loadSlideIntoEditor(currentSlide);
+      setSaveFeedback(null);
+    }
+  }, [activeSlideIdx, isEditorOpen, editorMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSetViewMode = (mode: GuideViewMode) => {
     setViewMode(mode);
@@ -439,14 +613,14 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'ArrowRight') {
-        setActiveSlideIdx((prev) => Math.min(PROJECT_SLIDES.length - 1, prev + 1));
+        setActiveSlideIdx((prev) => Math.min(slides.length - 1, prev + 1));
       } else if (e.key === 'ArrowLeft') {
         setActiveSlideIdx((prev) => Math.max(0, prev - 1));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewMode]);
+  }, [viewMode, slides.length]);
 
   const handleCopyPublicSlidesLink = () => {
     const url = `${window.location.origin}/?tab=slides`;
@@ -455,31 +629,106 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
     setTimeout(() => setCopiedSlideUrl(false), 2200);
   };
 
-  const currentSlide = PROJECT_SLIDES[activeSlideIdx];
+  const handleSaveCurrentSlide = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingLive(true);
+    setSaveFeedback(null);
+    try {
+      await saveSlideOverride({
+        slideId: currentSlide.id,
+        eyebrow: draftEyebrow,
+        title: draftTitle,
+        summary: draftSummary,
+        ctaLabel: draftCtaLabel,
+        bullets: draftBullets,
+      });
+      setSaveFeedback({
+        type: 'ok',
+        text: 'Saved & live across all viewers on ?tab=slides.',
+      });
+    } catch (err) {
+      setSaveFeedback({
+        type: 'err',
+        text: formatReadableFirestoreError(err),
+      });
+    } finally {
+      setIsSavingLive(false);
+    }
+  };
+
+  const handleResetCurrentSlide = async () => {
+    setIsSavingLive(true);
+    setSaveFeedback(null);
+    try {
+      await resetSlideOverride(currentSlide.id);
+      setSaveFeedback({
+        type: 'ok',
+        text: 'Slide restored to live telemetry default.',
+      });
+    } catch (err) {
+      setSaveFeedback({
+        type: 'err',
+        text: formatReadableFirestoreError(err),
+      });
+    } finally {
+      setIsSavingLive(false);
+    }
+  };
+
+  const handleSaveBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingLive(true);
+    setSaveFeedback(null);
+    try {
+      await saveShowcaseBanner({
+        bannerText: draftBannerText,
+        releaseTag: draftReleaseTag,
+        enabled: draftBannerEnabled,
+      });
+      setSaveFeedback({
+        type: 'ok',
+        text: 'Showcase release banner updated live for all visitors.',
+      });
+    } catch (err) {
+      setSaveFeedback({
+        type: 'err',
+        text: formatReadableFirestoreError(err),
+      });
+    } finally {
+      setIsSavingLive(false);
+    }
+  };
+
   const currentIdx = GUIDE_PAGES.findIndex((p) => p.id === activePage);
   const prevPage = currentIdx > 0 ? GUIDE_PAGES[currentIdx - 1] : null;
   const nextPage = currentIdx < GUIDE_PAGES.length - 1 ? GUIDE_PAGES[currentIdx + 1] : null;
   const currentMeta = GUIDE_PAGES[currentIdx];
 
+  const liveOverrideCount = Object.keys(slideOverrides).length;
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
+    <div className="space-y-5">
+      {/* Top Showcase Header */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0019A8] dark:text-blue-400 uppercase tracking-wider mb-1">
-              <BookOpen className="w-3.5 h-3.5" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#0019A8] dark:text-blue-400 uppercase tracking-wider mb-1">
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
               <span>Architecture, Slides &amp; Tab Reference Guide</span>
+              <span className="text-slate-300 dark:text-slate-700 font-normal">·</span>
+              <span className="font-mono normal-case tracking-normal text-emerald-700 dark:text-emerald-400 tabular-nums">
+                Auto-Sync 60s · {londonTimeStr}
+              </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
               Transport for London — Full System &amp; Page-by-Page Showcase
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-3xl">
-              Switch between an interactive 8-slide project presentation or deep-dive engineering documentation for every individual tab.
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-3xl leading-relaxed">
+              Live transit metrics stream automatically every 60 seconds, while slide highlights sync in real time over Firestore without requiring a rebuild.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <div
               role="group"
               aria-label="Guide view mode"
@@ -488,7 +737,7 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               <button
                 type="button"
                 onClick={() => handleSetViewMode('slides')}
-                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   viewMode === 'slides'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -500,7 +749,7 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               <button
                 type="button"
                 onClick={() => handleSetViewMode('docs')}
-                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   viewMode === 'docs'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -511,10 +760,34 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               </button>
             </div>
 
+            {isOwner && viewMode === 'slides' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => (isEditorOpen ? setIsEditorOpen(false) : openEditor('slide'))}
+                  className="px-4 py-2 rounded-lg bg-[#0019A8] hover:bg-[#001489] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{isEditorOpen ? 'Close Editor' : 'Edit Live Slide'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditorOpen(false);
+                    setIsDeployDrawerOpen((prev) => !prev);
+                  }}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <CloudUpload className="w-3.5 h-3.5 text-[#0019A8] dark:text-blue-400" />
+                  <span>Deploy &amp; Sync</span>
+                </button>
+              </>
+            )}
+
             <button
               type="button"
               onClick={handleCopyPublicSlidesLink}
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               {copiedSlideUrl ? (
                 <>
@@ -531,27 +804,31 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
           </div>
         </div>
 
+        {/* Live Telemetry Summary Strip */}
         <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Tube Lines</div>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Tracked Lines</div>
             <div className="text-base font-extrabold text-slate-900 dark:text-slate-100">
-              {liveLineCount || 11}
+              {liveLineCount || 14}
+              <span className="ml-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                · {delayedLineCount > 0 ? `${delayedLineCount} delayed` : 'all normal'}
+              </span>
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5">
             <div className="text-[11px] text-slate-500 dark:text-slate-400">Stations</div>
             <div className="text-base font-extrabold text-slate-900 dark:text-slate-100">
               {stationCount || 87}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Snapshots</div>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Warehouse Snapshots</div>
             <div className="text-base font-extrabold text-slate-900 dark:text-slate-100">
               {snapshotCount.toLocaleString()}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Disruptions</div>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Disruptions Logged</div>
             <div className="text-base font-extrabold text-slate-900 dark:text-slate-100">
               {disruptionCount.toLocaleString()}
             </div>
@@ -559,12 +836,325 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
         </div>
       </div>
 
+      {/* Live Firestore Showcase Release Banner (visible to all public & LinkedIn visitors) */}
+      {showcaseMeta?.enabled && showcaseMeta.bannerText && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-blue-50/70 dark:bg-slate-900 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-800 dark:text-slate-200">
+            <span className="font-mono font-bold text-[#0019A8] dark:text-blue-400 uppercase tracking-wider">
+              {showcaseMeta.releaseTag}
+            </span>
+            <span className="text-slate-400">·</span>
+            <span className="font-medium leading-relaxed">{showcaseMeta.bannerText}</span>
+          </div>
+          {showcaseMeta.updatedAtIso && (
+            <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+              Synced {new Date(showcaseMeta.updatedAtIso).toLocaleDateString('en-GB')}
+            </span>
+          )}
+        </div>
+      )}
+
+      {syncNotice && isOwner && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+          {syncNotice}
+        </div>
+      )}
+
+      {/* Owner-Only Deploy & Sync Automation Status Panel */}
+      {isOwner && isDeployDrawerOpen && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Live Sync &amp; Deployment Automation Status
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                How updates propagate automatically to https://transportforlondon.ai.studio/?tab=slides
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsDeployDrawerOpen(false)}
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+              aria-label="Close deploy status drawer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 space-y-1">
+              <div className="font-bold text-slate-900 dark:text-slate-100">
+                1. Live TfL Telemetry (Automatic)
+              </div>
+              <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                Line counts, active delays, station figures, and warehouse snapshots refresh every 60 seconds with zero re-publish.
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 space-y-1">
+              <div className="font-bold text-slate-900 dark:text-slate-100">
+                2. Firestore Slide Updates ({liveOverrideCount} active)
+              </div>
+              <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                Any slide text or release banner published via Edit Live Slide syncs straight away to all open public browsers via Firestore listeners.
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 space-y-1">
+              <div className="font-bold text-slate-900 dark:text-slate-100">
+                3. Code Bundles &amp; Cloud Run CI/CD
+              </div>
+              <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                Click Update in AI Studio to push UI code builds to transportforlondon.ai.studio, or push to main to trigger .github/workflows/deploy-cloudrun.yml.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Owner-Only Live Slide & Banner Editor Drawer */}
+      {isOwner && isEditorOpen && viewMode === 'slides' && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center gap-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Live Showcase Editor
+              </h3>
+              <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => openEditor('slide')}
+                  className={`px-3 py-1 rounded-md cursor-pointer whitespace-nowrap ${
+                    editorMode === 'slide'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Slide {String(activeSlideIdx + 1).padStart(2, '0')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditor('banner')}
+                  className={`px-3 py-1 rounded-md cursor-pointer whitespace-nowrap ${
+                    editorMode === 'banner'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Release Banner
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsEditorOpen(false)}
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer self-end sm:self-auto"
+              aria-label="Close live slide editor"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {saveFeedback && (
+            <div
+              className={`rounded-lg border px-3.5 py-2 text-xs font-medium ${
+                saveFeedback.type === 'ok'
+                  ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+                  : 'border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300'
+              }`}
+            >
+              {saveFeedback.text}
+            </div>
+          )}
+
+          {editorMode === 'slide' ? (
+            <form onSubmit={handleSaveCurrentSlide} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Eyebrow ({draftEyebrow.length}/{SLIDE_SCHEMA_LIMITS.eyebrowMaxLength})
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={SLIDE_SCHEMA_LIMITS.eyebrowMinLength}
+                    maxLength={SLIDE_SCHEMA_LIMITS.eyebrowMaxLength}
+                    value={draftEyebrow}
+                    onChange={(e) => setDraftEyebrow(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0019A8]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Action Button Label ({draftCtaLabel.length}/{SLIDE_SCHEMA_LIMITS.ctaMaxLength})
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={SLIDE_SCHEMA_LIMITS.ctaMinLength}
+                    maxLength={SLIDE_SCHEMA_LIMITS.ctaMaxLength}
+                    value={draftCtaLabel}
+                    onChange={(e) => setDraftCtaLabel(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0019A8]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Slide Headline ({draftTitle.length}/{SLIDE_SCHEMA_LIMITS.titleMaxLength})
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={SLIDE_SCHEMA_LIMITS.titleMinLength}
+                  maxLength={SLIDE_SCHEMA_LIMITS.titleMaxLength}
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0019A8]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Executive Summary ({draftSummary.length}/{SLIDE_SCHEMA_LIMITS.summaryMaxLength})
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  minLength={SLIDE_SCHEMA_LIMITS.summaryMinLength}
+                  maxLength={SLIDE_SCHEMA_LIMITS.summaryMaxLength}
+                  value={draftSummary}
+                  onChange={(e) => setDraftSummary(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0019A8]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {draftBullets.map((b, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 space-y-2"
+                  >
+                    <input
+                      type="text"
+                      required
+                      maxLength={SLIDE_SCHEMA_LIMITS.bulletHeadingMaxLength}
+                      value={b.heading}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraftBullets((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, heading: val } : item))
+                        );
+                      }}
+                      placeholder={`Pillar ${idx + 1} heading`}
+                      className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-slate-100"
+                    />
+                    <textarea
+                      rows={3}
+                      required
+                      maxLength={SLIDE_SCHEMA_LIMITS.bulletTextMaxLength}
+                      value={b.text}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraftBullets((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, text: val } : item))
+                        );
+                      }}
+                      placeholder="Concise highlight copy"
+                      className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                {slideOverrides[currentSlide.id] ? (
+                  <button
+                    type="button"
+                    disabled={isSavingLive}
+                    onClick={() => void handleResetCurrentSlide()}
+                    className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Slide to Default</span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Editing live overlay for slide ID: <code className="font-mono">{currentSlide.id}</code>
+                  </span>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSavingLive}
+                  className="px-5 py-2 rounded-lg bg-[#0019A8] hover:bg-[#001489] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                >
+                  {isSavingLive ? 'Publishing...' : 'Publish Live to Slides'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSaveBanner} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Release Tag ({draftReleaseTag.length}/{SLIDE_SCHEMA_LIMITS.releaseTagMaxLength})
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={SLIDE_SCHEMA_LIMITS.releaseTagMinLength}
+                    maxLength={SLIDE_SCHEMA_LIMITS.releaseTagMaxLength}
+                    value={draftReleaseTag}
+                    onChange={(e) => setDraftReleaseTag(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Announcement Banner ({draftBannerText.length}/{SLIDE_SCHEMA_LIMITS.bannerMaxLength})
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={SLIDE_SCHEMA_LIMITS.bannerMaxLength}
+                    value={draftBannerText}
+                    onChange={(e) => setDraftBannerText(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draftBannerEnabled}
+                    onChange={(e) => setDraftBannerEnabled(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0019A8] focus:ring-[#0019A8]"
+                  />
+                  <span>Show live release banner to public showcase visitors</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={isSavingLive}
+                  className="px-5 py-2 rounded-lg bg-[#0019A8] hover:bg-[#001489] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                >
+                  {isSavingLive ? 'Updating...' : 'Publish Live Banner'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
       {/* SLIDE DECK PRESENTATION MODE */}
       {viewMode === 'slides' && (
         <div className="space-y-4">
           {/* Top Slide Number & Topic Selector Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-            {PROJECT_SLIDES.map((sl, idx) => {
+            {slides.map((sl, idx) => {
               const isSelected = idx === activeSlideIdx;
               return (
                 <button
@@ -579,13 +1169,16 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
                   }`}
                 >
                   <div
-                    className={`text-[10px] font-mono tabular-nums font-semibold ${
+                    className={`text-[10px] font-mono tabular-nums font-semibold flex items-center justify-between gap-1 ${
                       isSelected
                         ? 'text-[#0019A8] dark:text-blue-300'
                         : 'text-slate-400'
                     }`}
                   >
-                    Slide {String(idx + 1).padStart(2, '0')}
+                    <span>Slide {String(idx + 1).padStart(2, '0')}</span>
+                    {sl.isLiveSynced && (
+                      <span className="text-[9px] text-emerald-600 dark:text-emerald-400">LIVE</span>
+                    )}
                   </div>
                   <div className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate mt-0.5">
                     {sl.eyebrow.replace(/^Slide \d+ · /, '')}
@@ -605,13 +1198,23 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
             <div className="p-6 sm:p-8 lg:p-10 space-y-6">
               {/* Slide Header Row */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#0019A8] dark:text-blue-400">
-                  {currentSlide.eyebrow}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#0019A8] dark:text-blue-400">
+                    {currentSlide.eyebrow}
+                  </span>
+                  {currentSlide.isLiveSynced && (
+                    <>
+                      <span className="text-slate-300 dark:text-slate-700">·</span>
+                      <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
+                        Live Firestore Sync
+                      </span>
+                    </>
+                  )}
+                </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    {String(activeSlideIdx + 1).padStart(2, '0')} / {String(PROJECT_SLIDES.length).padStart(2, '0')}
+                    {String(activeSlideIdx + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
                   </span>
                   <button
                     type="button"
@@ -622,7 +1225,7 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
                         onNavigateTab(currentSlide.targetTab, currentSlide.targetHubSection);
                       }
                     }}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#0019A8] hover:bg-[#001489] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#0019A8] hover:bg-[#001489] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <span>{currentSlide.ctaLabel}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -644,12 +1247,12 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
                 {currentSlide.bullets.map((b, idx) => (
                   <div
-                    key={b.heading}
+                    key={`${b.heading}-${idx}`}
                     className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-1.5"
                   >
                     <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-slate-100">
                       <span
-                        className="w-5 h-5 rounded-md text-[11px] font-mono font-bold text-white inline-flex items-center justify-center shrink-0"
+                        className="w-5 h-5 rounded-md text-[11px] font-mono font-bold text-white inline-flex items-center justify-center shrink-0 tabular-nums"
                         style={{ backgroundColor: currentSlide.accentColor }}
                       >
                         {idx + 1}
@@ -664,7 +1267,7 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               </div>
 
               {/* Slide Bottom Spec Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 tabular-nums">
                 {currentSlide.specs.map((sp) => (
                   <div key={sp.label} className="flex items-center justify-between sm:block px-1 py-1">
                     <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
@@ -684,7 +1287,7 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
                 type="button"
                 disabled={activeSlideIdx === 0}
                 onClick={() => setActiveSlideIdx((prev) => Math.max(0, prev - 1))}
-                className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Previous Slide</span>
@@ -696,11 +1299,11 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
 
               <button
                 type="button"
-                disabled={activeSlideIdx === PROJECT_SLIDES.length - 1}
+                disabled={activeSlideIdx === slides.length - 1}
                 onClick={() =>
-                  setActiveSlideIdx((prev) => Math.min(PROJECT_SLIDES.length - 1, prev + 1))
+                  setActiveSlideIdx((prev) => Math.min(slides.length - 1, prev + 1))
                 }
-                className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
               >
                 <span>Next Slide</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -845,7 +1448,7 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
                       <span>4. Multi-View Presentation Layer</span>
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                      React 19 renders the Live Status board, 3D WebGL Isometric Cutaway, 3D-tilted Leaflet street map, History timeline, Data &amp; ML hub with a read-only SQL Workbench + autocomplete, and the SignalBox slide-over chat drawer.
+                      React 19 renders the Live Status board, MapLibre GL 3D London City Transit Map with official TfL colors, Leaflet street map, History timeline, Data &amp; ML hub with read-only SQL Workbench, and the SignalBox slide-over chat drawer.
                     </p>
                   </div>
                 </div>
@@ -865,8 +1468,8 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
                     },
                     {
                       label: 'Map Tab',
-                      value: 'TflStationsMap.tsx, TflIsometricCutaway3D.tsx',
-                      detail: 'Switches seamlessly between a Three.js subterranean depth cutaway and a tilted Leaflet street map covering 87 Tube stations.',
+                      value: 'TflStationsMap.tsx, TflCityMap3D.tsx',
+                      detail: 'Switches seamlessly between a 3D WebGL London cityscape with extruded buildings & illuminated transit corridors and a tilted Leaflet street map.',
                     },
                     {
                       label: 'History Tab',
@@ -966,13 +1569,13 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
             </div>
           )}
 
-          {/* SECTION 3: MAP & 3D CUTAWAY TAB */}
+          {/* SECTION 3: MAP & 3D CITY VIEW TAB */}
           {activePage === 'map' && (
             <div className="space-y-6">
               <div>
                 <SectionHeading
-                  title="Interactive Station Map &amp; WebGL 3D Cutaway"
-                  subtitle="Dual spatial visualization combining underground depth strata with tilted street-level geography"
+                  title="Interactive Station Map &amp; 3D London City View"
+                  subtitle="Dual spatial visualization combining extruded 3D London city blocks &amp; illuminated transit corridors with street-level geography"
                 />
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                   The <strong>Map</strong> tab translates line-level service alerts onto physical Underground stations across London. Rather than a flat list, it offers two interactive perspectives inside a unified shell.
@@ -982,15 +1585,15 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-2">
                   <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Mode A: True WebGL 3D Isometric Cutaway
+                    Mode A: 3D London City Transit Map
                   </h4>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Built with Three.js (<code>TflIsometricCutaway3D.tsx</code>), this renders London’s underground network across realistic geological depth layers: Surface, Sub-Surface (Circle/District/Metropolitan/H&amp;C), Upper Deep Tube (Victoria/Piccadilly/Bakerloo/Waterloo &amp; City), Lower Deep Tube (Central/Jubilee/Northern), and Crossrail stratum.
+                    Built with MapLibre GL WebGL (<code>TflCityMap3D.tsx</code>), this renders extruded 3D Central London buildings, River Thames geometry, glowing amber surface arterials, violet Underground tube lines, and animated electric-blue multi-track rail streams.
                   </p>
                   <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1 pt-1">
-                    <li>• Interactive <strong>Exploded Strata Slider</strong> separates vertical depth layers.</li>
-                    <li>• 3D orbit controls, preset camera angles, and raycasted station picking.</li>
-                    <li>• Animated status beacons pulse on disrupted interchanges.</li>
+                    <li>• Switch between <strong>City Glow</strong> and <strong>TfL Line Colors</strong> with live delay highlighting.</li>
+                    <li>• Camera presets (Thames View, City &amp; Bank, West End, Top Plan) and station fly-to.</li>
+                    <li>• Official TfL Roundel interchange markers and interactive station detail panels.</li>
                   </ul>
                 </div>
 
@@ -1012,14 +1615,14 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               <SpecTable
                 rows={[
                   {
-                    label: 'TflIsometricCutaway3D.tsx',
-                    value: 'Three.js WebGL Scene',
-                    detail: 'Manages WebGLRenderer, isometric orthographic/perspective camera transitions, strata slabs, tunnel splines, and click raycasting.',
+                    label: 'TflCityMap3D.tsx',
+                    value: 'MapLibre GL 3D Cityscape',
+                    detail: 'Renders OpenFreeMap 3D extruded buildings, Thames water & parks, animated blue rail flows, TfL Roundel symbols, and live station picking.',
                   },
                   {
-                    label: 'tflCutawayTopology.ts',
-                    value: 'src/data/tflCutawayTopology.ts',
-                    detail: 'Maps stations to geological strata depths and builds 3D spline paths connecting stations along each Underground line.',
+                    label: 'tflCityMapCorridors.ts',
+                    value: 'src/data/tflCityMapCorridors.ts',
+                    detail: 'Builds smoothed London transit corridors, multi-track rail fan lanes, animated particle streams, and district labels.',
                   },
                   {
                     label: 'tflStations.ts',

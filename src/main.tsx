@@ -1,10 +1,13 @@
-import {createRoot} from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { AuthProvider } from './context/AuthContext.tsx';
+import { FirestoreErrorBoundary } from './components/FirestoreErrorBoundary.tsx';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
-  <AuthProvider>
-    <App />
-  </AuthProvider>
+  <FirestoreErrorBoundary>
+    <AuthProvider>
+      <App />
+    </AuthProvider>
+  </FirestoreErrorBoundary>
 );

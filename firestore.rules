@@ -1,0 +1,196 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Phase 4: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Reusable Security Primitives
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'bhanuprakashpakanati@gmail.com';
+    }
+
+    function isValidSlideKey(slideId) {
+      return slideId in [
+        'what',
+        'why',
+        'how',
+        'page_live',
+        'page_map',
+        'page_history',
+        'page_analytics',
+        'page_signalbox'
+      ];
+    }
+
+    function isValidBulletMap(b) {
+      return b is map
+        && b.keys().hasAll(['heading', 'text'])
+        && b.keys().hasOnly(['heading', 'text'])
+        && b.heading is string
+        && b.heading.size() >= 1
+        && b.heading.size() <= 80
+        && b.text is string
+        && b.text.size() >= 1
+        && b.text.size() <= 240;
+    }
+
+    function isValidBulletsList(bullets) {
+      return bullets is list
+        && bullets.size() >= 1
+        && bullets.size() <= 5
+        && isValidBulletMap(bullets[0])
+        && (bullets.size() < 2 || isValidBulletMap(bullets[1]))
+        && (bullets.size() < 3 || isValidBulletMap(bullets[2]))
+        && (bullets.size() < 4 || isValidBulletMap(bullets[3]))
+        && (bullets.size() < 5 || isValidBulletMap(bullets[4]));
+    }
+
+    function isValidShowcaseMeta(data) {
+      return data.keys().hasAll(['bannerText', 'releaseTag', 'enabled', 'isPublic', 'updatedAt', 'updatedByUid'])
+        && data.keys().hasOnly(['bannerText', 'releaseTag', 'enabled', 'isPublic', 'updatedAt', 'updatedByUid'])
+        && data.bannerText is string
+        && data.bannerText.size() <= 240
+        && data.releaseTag is string
+        && data.releaseTag.size() >= 1
+        && data.releaseTag.size() <= 40
+        && data.releaseTag.matches('^[a-zA-Z0-9._\\-\\s]+$')
+        && data.enabled is bool
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.updatedByUid is string
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidSlideOverride(data, slideId) {
+      return data.keys().hasAll([
+          'slideId',
+          'eyebrow',
+          'title',
+          'summary',
+          'ctaLabel',
+          'bullets',
+          'isPublic',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && data.keys().hasOnly([
+          'slideId',
+          'eyebrow',
+          'title',
+          'summary',
+          'ctaLabel',
+          'bullets',
+          'isPublic',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && data.slideId is string
+        && data.slideId.size() >= 3
+        && data.slideId.size() <= 32
+        && data.slideId.matches('^[a-z_]+$')
+        && isValidSlideKey(data.slideId)
+        && data.slideId == slideId
+        && data.eyebrow is string
+        && data.eyebrow.size() >= 3
+        && data.eyebrow.size() <= 80
+        && data.title is string
+        && data.title.size() >= 5
+        && data.title.size() <= 160
+        && data.summary is string
+        && data.summary.size() >= 10
+        && data.summary.size() <= 600
+        && data.ctaLabel is string
+        && data.ctaLabel.size() >= 2
+        && data.ctaLabel.size() <= 48
+        && isValidBulletsList(data.bullets)
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.updatedByUid is string
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid;
+    }
+
+    // Startup Connectivity Check Document (Read-Only Single Get)
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    // Public Live Showcase Metadata (Singleton 'current', Owner-Only Write)
+    match /showcase_meta/{docId} {
+      allow get: if isValidId(docId) && docId == 'current';
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(docId)
+        && docId == 'current'
+        && isValidShowcaseMeta(incoming());
+      allow update: if isAdmin()
+        && isValidId(docId)
+        && docId == 'current'
+        && isValidShowcaseMeta(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'bannerText',
+          'releaseTag',
+          'enabled',
+          'isPublic',
+          'updatedAt',
+          'updatedByUid'
+        ]);
+      allow delete: if isAdmin() && isValidId(docId) && docId == 'current';
+    }
+
+    // Public Live Slide Overrides (Canonical Slide IDs, Owner-Only Write)
+    match /slide_overrides/{slideId} {
+      allow get: if isValidId(slideId) && isValidSlideKey(slideId);
+      allow list: if existing().isPublic == true
+        && existing().slideId is string
+        && isValidSlideKey(existing().slideId);
+      allow create: if isAdmin()
+        && isValidId(slideId)
+        && isValidSlideKey(slideId)
+        && isValidSlideOverride(incoming(), slideId);
+      allow update: if isAdmin()
+        && isValidId(slideId)
+        && isValidSlideKey(slideId)
+        && isValidSlideOverride(incoming(), slideId)
+        && incoming().slideId == existing().slideId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'eyebrow',
+          'title',
+          'summary',
+          'ctaLabel',
+          'bullets',
+          'isPublic',
+          'updatedAt',
+          'updatedByUid'
+        ]);
+      allow delete: if isAdmin() && isValidId(slideId) && isValidSlideKey(slideId);
+    }
+  }
+}

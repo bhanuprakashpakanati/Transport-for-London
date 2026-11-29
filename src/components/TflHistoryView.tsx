@@ -6,6 +6,7 @@ import {
   TubeHistoryItem,
 } from '../types/tfl';
 import { getLineConfig, STANDARD_TUBE_LINES } from '../data/tflLineConfigs';
+import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from './TflStatusBadge';
 import { HistoryTimelineChart } from './TflHistoryTimelineChart';
 import { TubeRoundel } from './TflRoundel';
@@ -107,6 +108,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   isPeriodFilterActive = false,
   onReturnToLive,
 }) => {
+  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
 
@@ -406,8 +408,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     }
   };
 
-  // Export filtered performance summary + disruption log as CSV
+  // Export filtered performance summary + disruption log as CSV (authenticated analyst/owner only)
   const handleExportPerformanceCsv = () => {
+    if (!user) {
+      setImportNotice('Sign in with Google to export performance CSV archives.');
+      return;
+    }
     const headers = [
       'Period',
       'Line',
@@ -483,7 +489,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           {onImportSheetData && (
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => {
+                if (!user) {
+                  setImportNotice('Sign in with Google to import spreadsheet CSV data.');
+                  return;
+                }
+                fileInputRef.current?.click();
+              }}
               className="w-full sm:w-auto px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
@@ -610,7 +622,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             {onImportSheetData && (
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (!user) {
+                    setImportNotice('Sign in with Google to import spreadsheet CSV data.');
+                    return;
+                  }
+                  fileInputRef.current?.click();
+                }}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
@@ -621,6 +639,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="button"
               onClick={handleExportPerformanceCsv}
               disabled={lineSummaries.length === 0}
+              title={user ? 'Export summary CSV' : 'Sign in with Google to export CSV'}
               className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />

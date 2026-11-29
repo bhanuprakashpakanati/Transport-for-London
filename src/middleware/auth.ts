@@ -27,3 +27,24 @@ export const requireAuth = async (
     res.status(401).json({ error: 'Unauthorized: Invalid or expired session token.' });
   }
 };
+
+const DEFAULT_OWNER_EMAIL = 'bhanuprakashpakanati@gmail.com';
+
+export const requireOwner = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  const allowedOwner = (process.env.OWNER_EMAIL || DEFAULT_OWNER_EMAIL).trim().toLowerCase();
+  const callerEmail = String(req.user?.email || '').trim().toLowerCase();
+  const isVerified = req.user?.email_verified !== false;
+
+  if (!callerEmail || !isVerified || callerEmail !== allowedOwner) {
+    res.status(403).json({
+      error: 'Restricted: Only the platform owner account is authorized for this data action.',
+    });
+    return;
+  }
+  next();
+};
+

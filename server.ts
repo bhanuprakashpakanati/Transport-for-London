@@ -18,7 +18,12 @@ import {
   type ServerStatusSnapshot,
 } from './tflServerAnalytics.ts';
 import { deriveStationsFromLines } from './src/data/tflStations.ts';
-import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import { requireAuth, requireOwner, type AuthRequest } from './src/middleware/auth.ts';
+import {
+  apiFirewallMiddleware,
+  securityHeadersMiddleware,
+} from './src/middleware/securityFirewall.ts';
+import { warmUpDatabase } from './src/db/index.ts';
 import { getOrCreateUser } from './src/db/users.ts';
 import {
   buildWideCsvFromSnapshots,
@@ -54,7 +59,9 @@ const EVAL_RESULTS_FILE = path.join(__dirname, 'eval_results.json');
 
 const PORT = Number(process.env.PORT) || 3000;
 const LIVE_STATUS_URL =
+  process.env.TUBE_FEED_URL ||
   'https://script.google.com/macros/s/AKfycbwJsdPXbMRdK-dihdzvGKDIbJQ4CSQok-ocsv9MqSL5qnc6Qm-GCu_bo2MpMpl7eUJZ/exec';
+const HISTORY_7_URL = `${LIVE_STATUS_URL}?history=7`;
 const STATUS_SHEET_URL = `${LIVE_STATUS_URL}?status=3650`;
 const DISRUPTIONS_SHEET_URL = `${LIVE_STATUS_URL}?disruptions=3650`;
 const MAP_FEED_URL = `${LIVE_STATUS_URL}?map=1`;
@@ -89,6 +96,15 @@ let cachedDisruptionsFetchedAt = 0;
 
 let cachedMapStations: ServerStationItem[] = [];
 let cachedMapFetchedAt = 0;
+
+let cachedRawHistory7: unknown[] = [];
+let cachedRawHistory7At = 0;
+
+let cachedRawStatusSheet: unknown[] = [];
+let cachedRawStatusSheetAt = 0;
+
+let cachedRawDisruptionsSheet: unknown[] = [];
+let cachedRawDisruptionsSheetAt = 0;
 
 async function fetchJsonWithTimeout(url: string, timeoutMs = 9000): Promise<unknown> {
   const controller = new AbortController();
@@ -126,6 +142,23 @@ export async function fetchLiveLinesFromTflFeed(): Promise<ServerLineStatusItem[
   return cachedLines;
 }
 
+export async function fetchRawHistory7FromTflFeed(): Promise<unknown[]> {
+  const now = Date.now();
+  if (cachedRawHistory7.length > 0 && now - cachedRawHistory7At < CACHE_TTL_MS) {
+    return cachedRawHistory7;
+  }
+  try {
+    const data = await fetchJsonWithTimeout(HISTORY_7_URL, 9000);
+    if (Array.isArray(data) && data.length > 0) {
+      cachedRawHistory7 = data;
+      cachedRawHistory7At = Date.now();
+    }
+  } catch (err) {
+    console.warn('Server History-7 refresh warning:', err instanceof Error ? err.message : err);
+  }
+  return cachedRawHistory7;
+}
+
 export async function fetchStatusSheetFromTflFeed(): Promise<ServerStatusSnapshot[]> {
   const now = Date.now();
   if (cachedStatusSnapshots.length > 0 && now - cachedStatusFetchedAt < CACHE_TTL_MS) {
@@ -134,6 +167,8 @@ export async function fetchStatusSheetFromTflFeed(): Promise<ServerStatusSnapsho
   try {
     const data = await fetchJsonWithTimeout(STATUS_SHEET_URL, 10000);
     if (Array.isArray(data) && data.length > 0) {
+      cachedRawStatusSheet = data;
+      cachedRawStatusSheetAt = Date.now();
       const normalized = normalizeStatusRows(data);
       if (normalized.length > 0) {
         cachedStatusSnapshots = normalized;
@@ -146,6 +181,15 @@ export async function fetchStatusSheetFromTflFeed(): Promise<ServerStatusSnapsho
   return cachedStatusSnapshots;
 }
 
+export async function fetchRawStatusSheetArchive(): Promise<unknown[]> {
+  const now = Date.now();
+  if (cachedRawStatusSheet.length > 0 && now - cachedRawStatusSheetAt < CACHE_TTL_MS) {
+    return cachedRawStatusSheet;
+  }
+  await fetchStatusSheetFromTflFeed();
+  return cachedRawStatusSheet;
+}
+
 export async function fetchDisruptionsSheetFromTflFeed(): Promise<ServerDisruptionItem[]> {
   const now = Date.now();
   if (cachedDisruptions.length > 0 && now - cachedDisruptionsFetchedAt < CACHE_TTL_MS) {
@@ -154,6 +198,8 @@ export async function fetchDisruptionsSheetFromTflFeed(): Promise<ServerDisrupti
   try {
     const data = await fetchJsonWithTimeout(DISRUPTIONS_SHEET_URL, 9000);
     if (Array.isArray(data) && data.length > 0) {
+      cachedRawDisruptionsSheet = data;
+      cachedRawDisruptionsSheetAt = Date.now();
       const normalized = normalizeDisruptionRows(data);
       if (normalized.length > 0) {
         cachedDisruptions = normalized;
@@ -164,6 +210,15 @@ export async function fetchDisruptionsSheetFromTflFeed(): Promise<ServerDisrupti
     console.warn('Server Disruptions sheet refresh warning:', err instanceof Error ? err.message : err);
   }
   return cachedDisruptions;
+}
+
+export async function fetchRawDisruptionsArchive(): Promise<unknown[]> {
+  const now = Date.now();
+  if (cachedRawDisruptionsSheet.length > 0 && now - cachedRawDisruptionsSheetAt < CACHE_TTL_MS) {
+    return cachedRawDisruptionsSheet;
+  }
+  await fetchDisruptionsSheetFromTflFeed();
+  return cachedRawDisruptionsSheet;
 }
 
 export async function fetchMapStationsFromTflFeed(
@@ -373,11 +428,66 @@ async function buildFullDataset(): Promise<ProjectDataset> {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '5mb' }));
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(securityHeadersMiddleware);
+  app.use(express.json({ limit: '512kb' }));
+  app.use(apiFirewallMiddleware);
 
   // Basic health check
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, hasApiKey: Boolean(process.env.GEMINI_API_KEY) });
+  });
+
+  // Firewall-protected same-origin TfL telemetry proxies (keeps upstream Google Sheet URL strictly server-side)
+  app.get('/api/tfl/live', async (_req, res) => {
+    try {
+      const liveLines = await fetchLiveLinesFromTflFeed();
+      res.json(liveLines);
+    } catch {
+      res.status(502).json({ error: 'Unable to reach TfL telemetry feed.' });
+    }
+  });
+
+  app.get('/api/tfl/stations', async (_req, res) => {
+    try {
+      const liveLines = await fetchLiveLinesFromTflFeed();
+      const stations = await fetchMapStationsFromTflFeed(liveLines);
+      res.json({
+        updated: liveLines[0]?.updated || new Date().toISOString(),
+        stations,
+      });
+    } catch {
+      res.status(502).json({ error: 'Unable to load station telemetry.' });
+    }
+  });
+
+  app.get('/api/tfl/history', async (_req, res) => {
+    try {
+      const historyRows = await fetchRawHistory7FromTflFeed();
+      res.json(historyRows);
+    } catch {
+      res.status(502).json({ error: 'Unable to load 7-day history telemetry.' });
+    }
+  });
+
+  app.get('/api/tfl/archive', async (req, res) => {
+    try {
+      const kind = String(req.query.type || 'status').toLowerCase();
+      if (kind === 'disruptions') {
+        const rows = await fetchRawDisruptionsArchive();
+        res.json(rows);
+        return;
+      }
+      if (kind === 'status') {
+        const rows = await fetchRawStatusSheetArchive();
+        res.json(rows);
+        return;
+      }
+      res.status(400).json({ error: 'Invalid archive type requested.' });
+    } catch {
+      res.status(502).json({ error: 'Unable to load archive telemetry.' });
+    }
   });
 
   // Public Data Engineering & Analytics Hub summary (Aggregated open TfL telemetry; zero DB secrets exposed)
@@ -468,8 +578,8 @@ async function startServer() {
     }
   });
 
-  // Area 1: Export CSV for Google Sheets viewer/export
-  app.get('/api/export/sheets.csv', async (req, res) => {
+  // Area 1: Protected CSV bulk archive export (Owner Google Sign-In required)
+  app.get('/api/export/sheets.csv', requireAuth, requireOwner, async (req: AuthRequest, res) => {
     try {
       const mode = String(req.query.mode || 'snapshots');
       const snapshots = await fetchStatusSheetFromTflFeed();
@@ -525,7 +635,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/db/query', async (req, res) => {
+  app.post('/api/db/query', requireAuth, async (req: AuthRequest, res) => {
     try {
       const rawSql = typeof req.body?.sql === 'string' ? req.body.sql : '';
       const result = await executeReadOnlySqlQuery(rawSql);
@@ -550,7 +660,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/db/sync', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/db/sync', requireAuth, requireOwner, async (req: AuthRequest, res) => {
     try {
       await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
       const backfill = await tflCollector.backfillHistoricalArchiveToPostgres(true);
@@ -566,7 +676,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/db/causes/classify', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/db/causes/classify', requireAuth, requireOwner, async (req: AuthRequest, res) => {
     try {
       await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
       const dataset = await buildFullDataset();
@@ -580,7 +690,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/db/causes/verify', requireAuth, async (req: AuthRequest, res) => {
+  app.patch('/api/db/causes/verify', requireAuth, requireOwner, async (req: AuthRequest, res) => {
     try {
       await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
       const { reasonHash, category, humanVerified, verifiedNote } = req.body as {
@@ -612,7 +722,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/db/evals/run', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/db/evals/run', requireAuth, requireOwner, async (req: AuthRequest, res) => {
     try {
       await getOrCreateUser(req.user!.uid, req.user!.email || '', req.user!.name);
       const dataset = await buildFullDataset();
@@ -795,8 +905,9 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { dotfiles: 'ignore', index: false }));
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
@@ -804,12 +915,13 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Transport for London server listening on http://0.0.0.0:${PORT}`);
 
-    // Scheduled 60s TfL collector (starts after HTTP server is ready; no top-level DB probes or tight reconnect loops)
+    // Scheduled 60s TfL collector (warm DB connection first, then run startup tasks sequentially)
     setTimeout(() => {
-      void ensureArrangedSqlDatasets().catch(() => {});
-      void tflCollector.backfillHistoricalArchiveToPostgres(false).catch(() => {});
-      void tflCollector.pollLiveTflToPostgres().catch(() => {});
       void (async () => {
+        await warmUpDatabase();
+        await ensureArrangedSqlDatasets().catch(() => {});
+        await tflCollector.backfillHistoricalArchiveToPostgres(false).catch(() => {});
+        await tflCollector.pollLiveTflToPostgres().catch(() => {});
         try {
           const dataset = await buildFullDataset();
           const forecast = buildForecastReport(dataset.snapshots);
@@ -820,7 +932,7 @@ async function startServer() {
           // non-fatal background warm
         }
       })();
-    }, 5000);
+    }, 3000);
 
     setInterval(() => {
       void tflCollector.pollLiveTflToPostgres().catch(() => {});

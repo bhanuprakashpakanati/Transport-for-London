@@ -339,6 +339,47 @@ export const AnalyticsHubView: React.FC<AnalyticsHubViewProps> = ({
     }
   };
 
+  const handleProtectedCsvExport = async (mode: 'snapshots' | 'daily') => {
+    setActionBusy(`export-${mode}`);
+    setActionNotice(null);
+    try {
+      const token = await ensureAuthToken();
+      if (!token) {
+        setActionNotice('Owner Google Sign-In is required to export bulk CSV archives.');
+        return;
+      }
+      const res = await fetch(`/api/export/sheets.csv?mode=${mode}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        let msg = 'Restricted CSV export blocked.';
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson.error) msg = errJson.error;
+        } catch {
+          // ignore
+        }
+        throw new Error(msg);
+      }
+      const csvText = await res.text();
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = mode === 'daily' ? 'tfl_daily_aggregates.csv' : 'tfl_snapshots_export.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      setActionNotice(
+        `Downloaded ${mode === 'daily' ? 'tfl_daily_aggregates.csv' : 'tfl_snapshots_export.csv'} safely.`
+      );
+    } catch (err: unknown) {
+      setActionNotice(err instanceof Error ? err.message : 'CSV export blocked by security policy.');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
   const handleClassifyCauses = async () => {
     setActionBusy('classify');
     setActionNotice(null);
@@ -541,22 +582,38 @@ export const AnalyticsHubView: React.FC<AnalyticsHubViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <a
-            href="/api/export/sheets.csv?mode=snapshots"
-            download="tfl_snapshots_export.csv"
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
+          <button
+            type="button"
+            onClick={() => void handleProtectedCsvExport('snapshots')}
+            disabled={actionBusy !== null}
+            title={
+              user
+                ? 'Download raw snapshot CSV archive (Owner authorized)'
+                : 'Owner Google Sign-In required to export bulk snapshot CSV'
+            }
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Export Snapshots CSV</span>
-          </a>
-          <a
-            href="/api/export/sheets.csv?mode=daily"
-            download="tfl_daily_aggregates.csv"
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
+            <span>
+              {actionBusy === 'export-snapshots' ? 'Exporting...' : 'Export Snapshots CSV'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleProtectedCsvExport('daily')}
+            disabled={actionBusy !== null}
+            title={
+              user
+                ? 'Download daily rollups CSV archive (Owner authorized)'
+                : 'Owner Google Sign-In required to export daily rollup CSV'
+            }
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-blue-600" />
-            <span>Export Daily Rollups CSV</span>
-          </a>
+            <span>
+              {actionBusy === 'export-daily' ? 'Exporting...' : 'Export Daily Rollups CSV'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={handleSyncWarehouse}
