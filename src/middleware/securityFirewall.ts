@@ -117,6 +117,8 @@ export function securityHeadersMiddleware(
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('X-Download-Options', 'noopen');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('Origin-Agent-Cluster', '?1');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
 
   const frameAncestors =
@@ -126,11 +128,11 @@ export function securityHeadersMiddleware(
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://unpkg.com https://apis.google.com https://*.firebaseapp.com",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com",
+        "script-src 'self' 'unsafe-inline' https://apis.google.com https://*.firebaseapp.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://*.googleusercontent.com https://unpkg.com",
-        "connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.openfreemap.org https://*.tile.openstreetmap.org",
+        "img-src 'self' data: blob: https://tiles.openfreemap.org https://*.googleusercontent.com",
+        "connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://tiles.openfreemap.org",
         "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
@@ -246,11 +248,23 @@ export function apiFirewallMiddleware(
     }
   }
 
-  // Require an origin, referer, or bearer token on state-changing / AI POST calls
-  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+  // Enforce allowed HTTP methods and JSON content-type on state-changing / AI POST calls
+  const method = req.method.toUpperCase();
+  if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    res.status(405).json({ error: 'Method not allowed by security firewall.' });
+    return;
+  }
+
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const hasAuthBearer = typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ');
     if (!originHeader && !refererHeader && !hasAuthBearer) {
       res.status(403).json({ error: 'Direct unoriginated write/query requests are blocked by firewall policy.' });
+      return;
+    }
+    const contentLen = Number(req.headers['content-length'] || 0);
+    const contentType = String(req.headers['content-type'] || '').toLowerCase();
+    if (contentLen > 0 && !contentType.includes('application/json')) {
+      res.status(415).json({ error: 'Only application/json payloads are permitted by security policy.' });
       return;
     }
   }

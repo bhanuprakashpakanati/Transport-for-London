@@ -369,7 +369,7 @@ function buildBaselineSlides(metrics: {
       ],
       specs: [
         { label: '3D Engine', value: 'MapLibre GL WebGL' },
-        { label: 'Street Map', value: 'Leaflet Interactive' },
+        { label: 'Live Sky & Climate', value: 'Europe/London + Open-Meteo' },
         { label: 'Corridor Data', value: 'tflCityMapCorridors.ts' },
       ],
       targetTab: 'map',
@@ -1601,24 +1601,24 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
             <div className="space-y-6">
               <div>
                 <SectionHeading
-                  title="Interactive Station Map &amp; 3D London City View"
-                  subtitle="Dual spatial visualization combining extruded 3D London city blocks &amp; illuminated transit corridors with street-level geography"
+                  title="3D London City Transit Map"
+                  subtitle="Interactive WebGL 3D cityscape with extruded London buildings, illuminated TfL corridors, and live London solar &amp; climate rendering"
                 />
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                  The <strong>Map</strong> tab translates line-level service alerts onto physical Underground stations across London. Rather than a flat list, it offers two interactive perspectives inside a unified shell.
+                  The <strong>Map</strong> tab translates line-level service alerts onto physical Underground stations across London inside a unified, hardware-accelerated 3D WebGL viewport.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-2">
                   <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Mode A: 3D London City Transit Map
+                    3D Cityscape &amp; Transit Corridors
                   </h4>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Built with MapLibre GL WebGL (<code>TflCityMap3D.tsx</code>), this renders extruded 3D Central London buildings, River Thames geometry, glowing amber surface arterials, violet Underground tube lines, and animated electric-blue multi-track rail streams.
+                    Built with MapLibre GL WebGL (<code>TflCityMap3D.tsx</code>), this renders extruded 3D Central London buildings, River Thames geometry, glowing amber surface arterials, official TfL corridors, and animated multi-track rail streams.
                   </p>
                   <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1 pt-1">
-                    <li>• Switch between <strong>City Glow</strong> and <strong>TfL Line Colors</strong> with live delay highlighting.</li>
+                    <li>• Switch between <strong>TfL Line Colors</strong> and <strong>City Glow</strong> with live delay highlighting.</li>
                     <li>• Camera presets (Thames View, City &amp; Bank, West End, Top Plan) and station fly-to.</li>
                     <li>• Official TfL Roundel interchange markers and interactive station detail panels.</li>
                   </ul>
@@ -1626,14 +1626,14 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
 
                 <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-2">
                   <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Mode B: 3D-Tilted Leaflet Street Map
+                    Live London Solar &amp; Climate Engine
                   </h4>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Built over Leaflet (<code>TflStationsMap.tsx</code>), this overlays 87 major London Underground stations and line-colored polylines onto real London street geography with a toggleable 3D perspective tilt.
+                    Powered by <code>londonAtmosphere.ts</code> and the firewall-protected <code>/api/tfl/weather</code> proxy, lighting and weather adapt continuously to <code>Europe/London</code> time and corridor weather.
                   </p>
                   <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1 pt-1">
-                    <li>• Filter by individual Tube line or toggle to show only disrupted stations.</li>
-                    <li>• Click any station pin to inspect served lines and current delay reasons.</li>
+                    <li>• Tracks daily sunrise, golden hour, sunset, and night darkness across every season.</li>
+                    <li>• Adapts sky, water, building sunlight, and precipitation particles per TfL line corridor.</li>
                     <li>• Syncs automatically with Historical Period mode when exploring past dates.</li>
                   </ul>
                 </div>

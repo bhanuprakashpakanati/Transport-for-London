@@ -1571,7 +1571,7 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
           <AlertTriangle className="w-9 h-9 text-amber-400 mb-3" />
           <h3 className="font-bold text-base">WebGL 3D Context Interrupted</h3>
           <p className="text-xs text-slate-400 mt-1 max-w-sm">
-            The browser paused GPU acceleration for the 3D cityscape. Switch to Street Map or reset the view to resume.
+            The browser paused GPU acceleration for the 3D cityscape. Dismiss this notice or reset the view to resume rendering.
           </p>
           <button
             type="button"
