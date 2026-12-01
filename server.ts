@@ -52,6 +52,15 @@ import {
   getArrangedDatasetCatalog,
   syncLiveAndAnalyticsTablesToDb,
 } from './src/services/tflSqlWorkbench.ts';
+import {
+  LONDON_ZONES_META,
+  classifyWmoWeatherCode,
+  computeAstronomicalLondonSunMinutes,
+  getLondonClockParts,
+  type LondonWeatherPayload,
+  type LondonZoneId,
+  type ZoneWeatherSnapshot,
+} from './src/utils/londonAtmosphere.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -105,6 +114,11 @@ let cachedRawStatusSheetAt = 0;
 
 let cachedRawDisruptionsSheet: unknown[] = [];
 let cachedRawDisruptionsSheetAt = 0;
+
+const WEATHER_CACHE_TTL_MS = 180_000;
+let cachedLondonWeather: LondonWeatherPayload | null = null;
+let cachedLondonWeatherAt = 0;
+let cachedLondonWeatherDate = '';
 
 async function fetchJsonWithTimeout(url: string, timeoutMs = 9000): Promise<unknown> {
   const controller = new AbortController();
@@ -271,6 +285,163 @@ export async function fetchMapStationsFromTflFeed(
     }));
   }
   return cachedMapStations;
+}
+
+function clampFinite(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function formatFallbackLocalSunIso(dateStr: string, minutesFromMidnight: number): string {
+  const clamped = ((Math.round(minutesFromMidnight) % 1440) + 1440) % 1440;
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function buildAstronomicalWeatherFallback(nowDate: Date = new Date()): LondonWeatherPayload {
+  const clock = getLondonClockParts(nowDate);
+  const sun = computeAstronomicalLondonSunMinutes(nowDate, clock.tzLabel);
+  const sunriseLocal = formatFallbackLocalSunIso(clock.dateStr, sun.sunriseMin);
+  const sunsetLocal = formatFallbackLocalSunIso(clock.dateStr, sun.sunsetMin);
+  const isDay =
+    clock.minutesSinceMidnight >= sun.sunriseMin &&
+    clock.minutesSinceMidnight <= sun.sunsetMin;
+
+  const zones = {} as Record<LondonZoneId, ZoneWeatherSnapshot>;
+  for (const meta of LONDON_ZONES_META) {
+    zones[meta.zoneId] = {
+      zoneId: meta.zoneId,
+      zoneLabel: meta.zoneLabel,
+      latitude: meta.latitude,
+      longitude: meta.longitude,
+      temperatureC: 11,
+      apparentTemperatureC: 10,
+      weatherCode: 1,
+      condition: 'partly-cloudy',
+      conditionLabel: isDay ? 'Partly Cloudy' : 'Clear Night',
+      cloudCoverPct: 35,
+      precipitationMm: 0,
+      rainMm: 0,
+      snowfallCm: 0,
+      windSpeedKmh: 12,
+      isDay,
+      sunriseLocal,
+      sunsetLocal,
+    };
+  }
+
+  return {
+    fetchedAt: nowDate.toISOString(),
+    londonTimeIso: `${clock.dateStr}T${clock.timeLabel}`,
+    source: 'astronomical-fallback',
+    zones,
+  };
+}
+
+export async function fetchLondonWeatherPayload(): Promise<LondonWeatherPayload> {
+  const now = Date.now();
+  const nowDate = new Date();
+  const clock = getLondonClockParts(nowDate);
+
+  if (
+    cachedLondonWeather &&
+    cachedLondonWeatherDate === clock.dateStr &&
+    now - cachedLondonWeatherAt < WEATHER_CACHE_TTL_MS
+  ) {
+    return cachedLondonWeather;
+  }
+
+  const fallbackSun = computeAstronomicalLondonSunMinutes(nowDate, clock.tzLabel);
+  const defaultSunrise = formatFallbackLocalSunIso(clock.dateStr, fallbackSun.sunriseMin);
+  const defaultSunset = formatFallbackLocalSunIso(clock.dateStr, fallbackSun.sunsetMin);
+
+  try {
+    const lats = LONDON_ZONES_META.map((z) => z.latitude).join(',');
+    const lons = LONDON_ZONES_META.map((z) => z.longitude).join(',');
+    const weatherUrl =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+      `&current=temperature_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,wind_speed_10m` +
+      `&daily=sunrise,sunset&timezone=Europe%2FLondon&forecast_days=1`;
+
+    const raw = await fetchJsonWithTimeout(weatherUrl, 6000);
+    const entries = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
+
+    if (entries.length >= LONDON_ZONES_META.length) {
+      const zones = {} as Record<LondonZoneId, ZoneWeatherSnapshot>;
+
+      LONDON_ZONES_META.forEach((meta, idx) => {
+        const entry = (entries[idx] || {}) as {
+          current?: Record<string, unknown>;
+          daily?: { sunrise?: unknown[]; sunset?: unknown[] };
+        };
+        const cur = entry.current || {};
+        const tempC = clampFinite(cur.temperature_2m, -30, 50, 11);
+        const appTempC = clampFinite(cur.apparent_temperature, -35, 55, tempC);
+        const weatherCode = Math.round(clampFinite(cur.weather_code, 0, 99, 0));
+        const cloudCoverPct = Math.round(clampFinite(cur.cloud_cover, 0, 100, 25));
+        const rainMm = clampFinite(cur.rain, 0, 200, 0) + clampFinite(cur.showers, 0, 200, 0);
+        const precipitationMm = clampFinite(cur.precipitation, 0, 200, rainMm);
+        const snowfallCm = clampFinite(cur.snowfall, 0, 100, 0);
+        const windSpeedKmh = clampFinite(cur.wind_speed_10m, 0, 200, 10);
+        const isDay = Number(cur.is_day) === 1;
+
+        const sunriseRaw = Array.isArray(entry.daily?.sunrise)
+          ? String(entry.daily?.sunrise[0] || '')
+          : '';
+        const sunsetRaw = Array.isArray(entry.daily?.sunset)
+          ? String(entry.daily?.sunset[0] || '')
+          : '';
+
+        const sunriseLocal = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(sunriseRaw)
+          ? sunriseRaw.slice(0, 16)
+          : defaultSunrise;
+        const sunsetLocal = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(sunsetRaw)
+          ? sunsetRaw.slice(0, 16)
+          : defaultSunset;
+
+        const classified = classifyWmoWeatherCode(weatherCode, cloudCoverPct, precipitationMm);
+
+        zones[meta.zoneId] = {
+          zoneId: meta.zoneId,
+          zoneLabel: meta.zoneLabel,
+          latitude: meta.latitude,
+          longitude: meta.longitude,
+          temperatureC: Math.round(tempC * 10) / 10,
+          apparentTemperatureC: Math.round(appTempC * 10) / 10,
+          weatherCode,
+          condition: classified.condition,
+          conditionLabel: classified.label,
+          cloudCoverPct,
+          precipitationMm: Math.round(precipitationMm * 100) / 100,
+          rainMm: Math.round(rainMm * 100) / 100,
+          snowfallCm: Math.round(snowfallCm * 100) / 100,
+          windSpeedKmh: Math.round(windSpeedKmh * 10) / 10,
+          isDay,
+          sunriseLocal,
+          sunsetLocal,
+        };
+      });
+
+      cachedLondonWeather = {
+        fetchedAt: nowDate.toISOString(),
+        londonTimeIso: `${clock.dateStr}T${clock.timeLabel}`,
+        source: 'open-meteo',
+        zones,
+      };
+      cachedLondonWeatherAt = now;
+      cachedLondonWeatherDate = clock.dateStr;
+      return cachedLondonWeather;
+    }
+  } catch (err) {
+    console.warn('London weather refresh warning:', err instanceof Error ? err.message : 'unavailable');
+  }
+
+  if (cachedLondonWeather && cachedLondonWeatherDate === clock.dateStr) {
+    return cachedLondonWeather;
+  }
+  return buildAstronomicalWeatherFallback(nowDate);
 }
 
 function normalizeStationsInput(raw: unknown[]): ServerStationItem[] {
@@ -490,6 +661,15 @@ async function startServer() {
     }
   });
 
+  app.get('/api/tfl/weather', async (_req, res) => {
+    try {
+      const payload = await fetchLondonWeatherPayload();
+      res.json(payload);
+    } catch {
+      res.status(502).json({ error: 'Unable to load London weather telemetry.' });
+    }
+  });
+
   // Public Data Engineering & Analytics Hub summary (Aggregated open TfL telemetry; zero DB secrets exposed)
   app.get('/api/analytics/hub', async (_req, res) => {
     try {
@@ -629,9 +809,8 @@ async function startServer() {
       }
       res.json(catalog);
     } catch (err: unknown) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Unable to load dataset catalog.',
-      });
+      console.error('Schema catalog error:', err);
+      res.status(500).json({ error: 'Unable to load dataset catalog.' });
     }
   });
 
@@ -656,7 +835,8 @@ async function startServer() {
       );
       res.json({ user });
     } catch (err: unknown) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Account sync failed.' });
+      console.error('Account sync error:', err);
+      res.status(500).json({ error: 'Account sync failed.' });
     }
   });
 
@@ -672,7 +852,8 @@ async function startServer() {
         livePollWritten: livePoll.written,
       });
     } catch (err: unknown) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Warehouse sync failed.' });
+      console.error('Warehouse sync error:', err);
+      res.status(500).json({ error: 'Warehouse sync failed.' });
     }
   });
 
@@ -684,9 +865,8 @@ async function startServer() {
       const report = await buildCauseAnalyticsReport(dataset.disruptions, dataset.liveLines);
       res.json({ ok: true, ...result, report });
     } catch (err: unknown) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Cause classification failed.',
-      });
+      console.error('Cause classification error:', err);
+      res.status(500).json({ error: 'Cause classification failed.' });
     }
   });
 
@@ -716,9 +896,8 @@ async function startServer() {
       }
       res.json({ ok: true, updated });
     } catch (err: unknown) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to verify cause label.',
-      });
+      console.error('Cause verify error:', err);
+      res.status(500).json({ error: 'Failed to verify cause label.' });
     }
   });
 
@@ -743,9 +922,8 @@ async function startServer() {
       }
       res.json({ ok: true, report });
     } catch (err: unknown) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'SignalBox evaluation run failed.',
-      });
+      console.error('SignalBox evaluation error:', err);
+      res.status(500).json({ error: 'SignalBox evaluation run failed.' });
     }
   });
 
@@ -753,7 +931,24 @@ async function startServer() {
   app.post('/api/chat', async (req, res) => {
     try {
       const body = req.body as ChatRequestBody;
-      const incomingMessages = Array.isArray(body?.messages) ? body.messages : [];
+      const incomingMessages = Array.isArray(body?.messages)
+        ? body.messages
+            .filter(
+              (m): m is ChatMessageInput =>
+                Boolean(
+                  m &&
+                    typeof m === 'object' &&
+                    (m.role === 'user' || m.role === 'assistant') &&
+                    typeof m.content === 'string' &&
+                    m.content.trim().length > 0
+                )
+            )
+            .slice(-14)
+            .map((m) => ({
+              role: m.role,
+              content: m.content.trim().slice(0, 4000),
+            }))
+        : [];
 
       if (incomingMessages.length === 0) {
         res.status(400).json({ error: 'Please enter a question to ask the assistant.' });
@@ -772,21 +967,23 @@ async function startServer() {
         fetchDisruptionsSheetFromTflFeed(),
       ]);
 
-      const rawClientLines = Array.isArray(body?.context?.lines) ? body.context!.lines! : [];
+      const rawClientLines = Array.isArray(body?.context?.lines)
+        ? body.context!.lines!.slice(0, 30)
+        : [];
       const clientLines = normalizeLiveLineItems(rawClientLines);
       const activeLines = serverLines.length > 0 ? serverLines : clientLines;
 
       const serverStations = await fetchMapStationsFromTflFeed(activeLines);
       const clientStations = Array.isArray(body?.context?.stations)
-        ? normalizeStationsInput(body.context!.stations!)
+        ? normalizeStationsInput(body.context!.stations!.slice(0, 200))
         : [];
       const activeStations = clientStations.length > 0 ? clientStations : serverStations;
 
       const extraSnapshots = Array.isArray(body?.context?.extraSnapshots)
-        ? normalizeStatusRows(body.context!.extraSnapshots!)
+        ? normalizeStatusRows(body.context!.extraSnapshots!.slice(0, 200))
         : [];
       const extraDisruptions = Array.isArray(body?.context?.extraDisruptions)
-        ? normalizeDisruptionRows(body.context!.extraDisruptions!)
+        ? normalizeDisruptionRows(body.context!.extraDisruptions!.slice(0, 200))
         : [];
 
       const activeSnapshots = mergeSnapshots(serverSnapshots, extraSnapshots);

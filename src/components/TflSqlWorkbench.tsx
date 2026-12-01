@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { isVerifiedOwnerUser } from '../lib/firebase';
 import {
   getSqlAutocompleteSuggestions,
   type SqlAutocompleteResult,
@@ -418,14 +419,17 @@ export const TflSqlWorkbench: React.FC = () => {
   };
 
   const handleDownloadCsv = () => {
-    if (!user) {
-      setQueryError('Sign in with Google to export SQL result CSV files.');
+    if (!isVerifiedOwnerUser(user)) {
+      setQueryError('Owner Google Sign-In is required to export SQL result CSV files.');
       return;
     }
     if (!queryResult || queryResult.columns.length === 0) return;
     const escapeCell = (val: unknown) => {
       if (val === null || val === undefined) return '';
-      const raw = typeof val === 'object' ? JSON.stringify(val) : String(val);
+      let raw = typeof val === 'object' ? JSON.stringify(val) : String(val);
+      if (/^[=+\-@\t\r]/.test(raw)) {
+        raw = `'${raw}`;
+      }
       return raw.includes(',') || raw.includes('"') || raw.includes('\n')
         ? `"${raw.replace(/"/g, '""')}"`
         : raw;
@@ -887,7 +891,7 @@ export const TflSqlWorkbench: React.FC = () => {
                 )}
               </div>
 
-              {queryResult.rows.length > 0 && (
+              {queryResult.rows.length > 0 && isVerifiedOwnerUser(user) && (
                 <button
                   type="button"
                   onClick={handleDownloadCsv}

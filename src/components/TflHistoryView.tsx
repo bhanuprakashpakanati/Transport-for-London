@@ -7,6 +7,7 @@ import {
 } from '../types/tfl';
 import { getLineConfig, STANDARD_TUBE_LINES } from '../data/tflLineConfigs';
 import { useAuth } from '../context/AuthContext';
+import { isVerifiedOwnerUser } from '../lib/firebase';
 import { StatusBadge } from './TflStatusBadge';
 import { HistoryTimelineChart } from './TflHistoryTimelineChart';
 import { TubeRoundel } from './TflRoundel';
@@ -82,7 +83,10 @@ function formatDuration(mins: number | null | undefined): string {
 }
 
 function escapeCsvCell(val: string | number | null | undefined): string {
-  const s = String(val ?? '');
+  let s = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (s.includes(',') || s.includes('"') || s.includes('\n')) {
     return `"${s.replace(/"/g, '""')}"`;
   }
@@ -109,6 +113,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onReturnToLive,
 }) => {
   const { user } = useAuth();
+  const isOwner = isVerifiedOwnerUser(user);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
 
@@ -408,10 +413,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     }
   };
 
-  // Export filtered performance summary + disruption log as CSV (authenticated analyst/owner only)
+  // Export filtered performance summary + disruption log as CSV (verified owner only)
   const handleExportPerformanceCsv = () => {
-    if (!user) {
-      setImportNotice('Sign in with Google to export performance CSV archives.');
+    if (!isOwner) {
+      setImportNotice('Owner Google Sign-In is required to export performance CSV archives.');
       return;
     }
     const headers = [
@@ -486,12 +491,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <span>Check for Updates</span>
           </button>
 
-          {onImportSheetData && (
+          {onImportSheetData && isOwner && (
             <button
               type="button"
               onClick={() => {
-                if (!user) {
-                  setImportNotice('Sign in with Google to import spreadsheet CSV data.');
+                if (!isOwner) {
+                  setImportNotice('Owner Google Sign-In is required to import spreadsheet CSV data.');
                   return;
                 }
                 fileInputRef.current?.click();
@@ -619,12 +624,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <span>Live Sheet Sync · {secondsRemaining}s</span>
               </span>
             )}
-            {onImportSheetData && (
+            {onImportSheetData && isOwner && (
               <button
                 type="button"
                 onClick={() => {
-                  if (!user) {
-                    setImportNotice('Sign in with Google to import spreadsheet CSV data.');
+                  if (!isOwner) {
+                    setImportNotice('Owner Google Sign-In is required to import spreadsheet CSV data.');
                     return;
                   }
                   fileInputRef.current?.click();
@@ -635,16 +640,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <span>Import Sheet CSV</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleExportPerformanceCsv}
-              disabled={lineSummaries.length === 0}
-              title={user ? 'Export summary CSV' : 'Sign in with Google to export CSV'}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </button>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={handleExportPerformanceCsv}
+                disabled={lineSummaries.length === 0}
+                title="Export summary CSV (Owner authorized)"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+            )}
           </div>
         </div>
 

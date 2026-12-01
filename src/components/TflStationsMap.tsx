@@ -737,6 +737,7 @@ export const StationsMap: React.FC<StationsMapProps> = ({
           selectedLineFilter={selectedLineFilter}
           onSelectLineFilter={setSelectedLineFilter}
           flyToStationTrigger={flyToStationTrigger}
+          refreshSignal={updatedAt}
         />
       )}
 

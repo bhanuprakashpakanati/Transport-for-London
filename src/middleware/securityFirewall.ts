@@ -52,13 +52,29 @@ function checkRateLimit(bucketKey: string, limit: number, windowMs: number): {
 }
 
 const BLOCKED_BOT_USER_AGENTS =
-  /(curl|wget|python-requests|python-urllib|aiohttp|scrapy|httrack|libwww-perl|go-http-client|java\/|okhttp|postmanruntime|insomnia|sqlmap|nikto|nmap|masscan|zgrab|gobuster|dirbuster)/i;
+  /(curl|wget|python-requests|python-urllib|aiohttp|scrapy|httrack|libwww-perl|go-http-client|java\/|okhttp|postmanruntime|insomnia|sqlmap|nikto|nmap|masscan|zgrab|gobuster|dirbuster|headlesschrome|puppeteer|playwright|phantomjs|selenium|httpie|axios\/|node-fetch|undici)/i;
 
 const PATH_AND_XSS_PROBE_REGEX =
   /(\.\.[/\\]|%2e%2e|%00|<script\b|javascript:|onerror\s*=|onload\s*=|xp_cmdshell|waitfor\s+delay|pg_sleep\s*\()/i;
 
 const SQL_PROBE_REGEX =
   /(\bunion\s+(all\s+)?select\b|\bpg_catalog\b|\binformation_schema\b|\bpg_sleep\s*\(|;\s*(drop|delete|alter|truncate|insert|update|grant|revoke)\b)/i;
+
+function hasPrototypePollutionKey(obj: unknown, depth = 0): boolean {
+  if (depth > 8 || !obj || typeof obj !== 'object') return false;
+  if (Array.isArray(obj)) {
+    return obj.some((item) => hasPrototypePollutionKey(item, depth + 1));
+  }
+  for (const key of Object.keys(obj)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      return true;
+    }
+    if (hasPrototypePollutionKey((obj as Record<string, unknown>)[key], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function extractAllowedHostnames(req: Request): Set<string> {
   const allowed = new Set<string>([
@@ -100,6 +116,34 @@ export function securityHeadersMiddleware(
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('X-Download-Options', 'noopen');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+
+  const frameAncestors =
+    "frame-ancestors 'self' https://*.ai.studio https://*.run.app https://aistudio.google.com https://*.google.com";
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader(
+      'Content-Security-Policy',
+      [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://unpkg.com https://apis.google.com https://*.firebaseapp.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://*.googleusercontent.com https://unpkg.com",
+        "connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.openfreemap.org https://*.tile.openstreetmap.org",
+        "worker-src 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        frameAncestors,
+      ].join('; ')
+    );
+  } else {
+    res.setHeader(
+      'Content-Security-Policy',
+      `object-src 'none'; base-uri 'self'; form-action 'self'; ${frameAncestors}`
+    );
+  }
 
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -148,6 +192,10 @@ export function apiFirewallMiddleware(
   // Check body for obvious attack signatures (allowing legitimate SELECT SQL on /api/db/query
   // where executeReadOnlySqlQuery runs strict read-only AST/regex enforcement, while blocking catalog/sleep probes)
   if (req.body && typeof req.body === 'object') {
+    if (hasPrototypePollutionKey(req.body)) {
+      res.status(403).json({ error: 'Unsafe JSON key blocked by security firewall.' });
+      return;
+    }
     const serialized = JSON.stringify(req.body);
     if (serialized.length > 650_000) {
       res.status(413).json({ error: 'Payload exceeds security firewall limit.' });
@@ -168,7 +216,7 @@ export function apiFirewallMiddleware(
     return;
   }
 
-  // 3. Enforce same-origin / authorized host boundary when Origin or Referer is supplied
+  // 3. Enforce same-origin / authorized host boundary
   const allowedHosts = extractAllowedHostnames(req);
   const originHeader = req.headers.origin;
   if (typeof originHeader === 'string' && originHeader !== 'null') {
@@ -198,6 +246,15 @@ export function apiFirewallMiddleware(
     }
   }
 
+  // Require an origin, referer, or bearer token on state-changing / AI POST calls
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+    const hasAuthBearer = typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ');
+    if (!originHeader && !refererHeader && !hasAuthBearer) {
+      res.status(403).json({ error: 'Direct unoriginated write/query requests are blocked by firewall policy.' });
+      return;
+    }
+  }
+
   // 4. Sliding-window rate limiting per client IP & sensitivity tier
   const clientIp = getClientIp(req);
   const isMutationRoute =
@@ -208,6 +265,7 @@ export function apiFirewallMiddleware(
     req.path === '/api/chat' ||
     req.path === '/api/db/query' ||
     req.path === '/api/analytics/hub' ||
+    req.path === '/api/tfl/archive' ||
     req.path.startsWith('/api/export/');
 
   const tier = isMutationRoute ? 'mutation' : isHeavyRoute ? 'heavy' : 'standard';

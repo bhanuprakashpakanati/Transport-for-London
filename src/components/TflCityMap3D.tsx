@@ -14,12 +14,23 @@ import {
   Building2,
   ChevronDown,
   ChevronUp,
+  Cloud,
+  CloudDrizzle,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSun,
   Compass,
   Crosshair,
   Layers,
   MapPin,
+  Moon,
   RotateCcw,
+  Snowflake,
   Sparkles,
+  Sun,
+  Sunrise,
+  Sunset,
   TrainFront,
   X,
   ZoomIn,
@@ -39,6 +50,14 @@ import {
   type GeoLineGeometry,
   type GeoPointGeometry,
 } from '../data/tflCityMapCorridors';
+import {
+  computeCityMapAtmospherePalette,
+  resolveAtmosphereForLine,
+  type CityMapAtmospherePalette,
+  type LondonWeatherPayload,
+  type SolarPhase,
+  type WeatherConditionKind,
+} from '../utils/londonAtmosphere';
 
 export interface CityMap3DProps {
   stations: TubeStation[];
@@ -48,6 +67,7 @@ export interface CityMap3DProps {
   selectedLineFilter: string;
   onSelectLineFilter: (line: string) => void;
   flyToStationTrigger?: { station: TubeStation; seq: number } | null;
+  refreshSignal?: string | null;
 }
 
 type ColorMode = 'screenshot' | 'official';
@@ -283,6 +303,43 @@ function buildStationsGeoJson(
   };
 }
 
+function WeatherConditionIcon({
+  condition,
+  solarPhase,
+}: {
+  condition: WeatherConditionKind;
+  solarPhase: SolarPhase;
+}) {
+  const isNight = solarPhase === 'night';
+  switch (condition) {
+    case 'storm':
+      return <CloudLightning className="w-4 h-4 text-amber-300 shrink-0" />;
+    case 'rain':
+      return <CloudRain className="w-4 h-4 text-sky-300 shrink-0" />;
+    case 'drizzle':
+      return <CloudDrizzle className="w-4 h-4 text-sky-300 shrink-0" />;
+    case 'snow':
+      return <Snowflake className="w-4 h-4 text-cyan-200 shrink-0" />;
+    case 'fog':
+      return <CloudFog className="w-4 h-4 text-slate-300 shrink-0" />;
+    case 'overcast':
+      return <Cloud className="w-4 h-4 text-slate-300 shrink-0" />;
+    case 'partly-cloudy':
+      return isNight ? (
+        <Moon className="w-4 h-4 text-indigo-200 shrink-0" />
+      ) : (
+        <CloudSun className="w-4 h-4 text-amber-300 shrink-0" />
+      );
+    case 'clear':
+    default:
+      return isNight ? (
+        <Moon className="w-4 h-4 text-indigo-200 shrink-0" />
+      ) : (
+        <Sun className="w-4 h-4 text-amber-300 shrink-0" />
+      );
+  }
+}
+
 function buildCityMapStyle(
   initialLines: GeoFeatureCollection<GeoLineGeometry>,
   initialStations: GeoFeatureCollection<GeoPointGeometry>,
@@ -290,16 +347,17 @@ function buildCityMapStyle(
   amberCorridors: GeoFeatureCollection<GeoLineGeometry>,
   blueTracks: GeoFeatureCollection<GeoLineGeometry>,
   initialBlueParticles: GeoFeatureCollection<GeoPointGeometry>,
-  districtLabels: GeoFeatureCollection<GeoPointGeometry>
+  districtLabels: GeoFeatureCollection<GeoPointGeometry>,
+  initialPalette: CityMapAtmospherePalette
 ): StyleSpecification {
   return {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     light: {
       anchor: 'viewport',
-      color: '#fff4df',
-      intensity: 0.56,
-      position: [1.35, 315, 38],
+      color: initialPalette.lightColor,
+      intensity: initialPalette.lightIntensity,
+      position: initialPalette.lightPosition,
     },
     sources: {
       openmaptiles: {
@@ -340,7 +398,7 @@ function buildCityMapStyle(
         id: 'background',
         type: 'background',
         paint: {
-          'background-color': '#0e1319',
+          'background-color': initialPalette.backgroundColor,
         },
       },
       {
@@ -354,8 +412,8 @@ function buildCityMapStyle(
           ['literal', ['park', 'cemetery', 'grass', 'recreation_ground', 'stadium', 'pitch']],
         ],
         paint: {
-          'fill-color': '#162318',
-          'fill-outline-color': '#203323',
+          'fill-color': initialPalette.parkFill,
+          'fill-outline-color': initialPalette.parkOutline,
         },
       },
       {
@@ -365,7 +423,7 @@ function buildCityMapStyle(
         'source-layer': 'landcover',
         filter: ['in', ['get', 'class'], ['literal', ['wood', 'grass', 'wetland']]],
         paint: {
-          'fill-color': '#152117',
+          'fill-color': initialPalette.woodFill,
           'fill-opacity': 0.88,
         },
       },
@@ -375,8 +433,8 @@ function buildCityMapStyle(
         source: 'openmaptiles',
         'source-layer': 'water',
         paint: {
-          'fill-color': '#18334c',
-          'fill-outline-color': '#274d70',
+          'fill-color': initialPalette.waterFill,
+          'fill-outline-color': initialPalette.waterOutline,
         },
       },
       {
@@ -385,7 +443,7 @@ function buildCityMapStyle(
         source: 'openmaptiles',
         'source-layer': 'waterway',
         paint: {
-          'line-color': '#1d3e5c',
+          'line-color': initialPalette.waterwayLine,
           'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 15, 4],
         },
       },
@@ -400,7 +458,7 @@ function buildCityMapStyle(
           'line-join': 'round',
         },
         paint: {
-          'line-color': '#090d12',
+          'line-color': initialPalette.roadMinorCasing,
           'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.4, 15, 5],
         },
       },
@@ -419,7 +477,7 @@ function buildCityMapStyle(
           'line-join': 'round',
         },
         paint: {
-          'line-color': '#1c232d',
+          'line-color': initialPalette.roadMinor,
           'line-width': [
             'interpolate',
             ['linear'],
@@ -438,7 +496,7 @@ function buildCityMapStyle(
         'source-layer': 'transportation',
         filter: ['in', ['get', 'class'], ['literal', ['rail', 'transit']]],
         paint: {
-          'line-color': '#222b38',
+          'line-color': initialPalette.railwayBase,
           'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 15, 2.8],
         },
       },
@@ -454,10 +512,10 @@ function buildCityMapStyle(
           'line-join': 'round',
         },
         paint: {
-          'line-color': '#f59e0b',
+          'line-color': initialPalette.arterialGlowColor,
           'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 14, 9, 16, 15],
           'line-blur': 3,
-          'line-opacity': 0.22,
+          'line-opacity': initialPalette.arterialGlowOpacity,
         },
       },
       {
@@ -471,9 +529,9 @@ function buildCityMapStyle(
           'line-join': 'round',
         },
         paint: {
-          'line-color': '#fbbf24',
+          'line-color': initialPalette.arterialCoreColor,
           'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.3, 14, 2.7, 16, 4.6],
-          'line-opacity': 0.65,
+          'line-opacity': initialPalette.arterialCoreOpacity,
         },
       },
       // Curated glowing amber surface corridors
@@ -489,7 +547,7 @@ function buildCityMapStyle(
           'line-color': '#f59e0b',
           'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 10, 16, 16],
           'line-blur': 3.5,
-          'line-opacity': 0.34,
+          'line-opacity': initialPalette.amberCorridorGlowOpacity,
         },
       },
       {
@@ -503,7 +561,7 @@ function buildCityMapStyle(
         paint: {
           'line-color': '#fbbf24',
           'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.6, 14, 3.2, 16, 5.2],
-          'line-opacity': 0.92,
+          'line-opacity': initialPalette.amberCorridorCoreOpacity,
         },
       },
       // Real 3D extruded London buildings
@@ -520,19 +578,19 @@ function buildCityMapStyle(
             ['linear'],
             ['coalesce', ['get', 'render_height'], 12],
             0,
-            '#34373e',
+            initialPalette.buildingsStopColors[0],
             16,
-            '#47443f',
+            initialPalette.buildingsStopColors[1],
             36,
-            '#5c5346',
+            initialPalette.buildingsStopColors[2],
             70,
-            '#706451',
+            initialPalette.buildingsStopColors[3],
             120,
-            '#687280',
+            initialPalette.buildingsStopColors[4],
           ],
           'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': 0.9,
+          'fill-extrusion-opacity': initialPalette.buildingsOpacity,
         },
       },
       // Multi-lane blue rail corridors (Waterloo Terminal fan, Hungerford, Blackfriars, Cannon St)
@@ -610,7 +668,7 @@ function buildCityMapStyle(
             ['*', ['get', 'lineOffset'], 1.9],
           ],
           'line-blur': 1.8,
-          'line-opacity': 0.62,
+          'line-opacity': initialPalette.tubeGlowOpacityOfficial,
         },
       },
       {
@@ -726,8 +784,8 @@ function buildCityMapStyle(
           'text-padding': 10,
         },
         paint: {
-          'text-color': '#f1f5f9',
-          'text-halo-color': '#090d12',
+          'text-color': initialPalette.districtTextColor,
+          'text-halo-color': initialPalette.districtHaloColor,
           'text-halo-width': 1.8,
           'text-halo-blur': 0.6,
         },
@@ -744,12 +802,15 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
   selectedLineFilter,
   onSelectLineFilter,
   flyToStationTrigger,
+  refreshSignal,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const weatherCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const mapReadyRef = useRef<boolean>(false);
   const rafRef = useRef<number | null>(null);
   const phaseRef = useRef<number>(0);
+  const lastWeatherFetchAtRef = useRef<number>(0);
 
   // Latest callbacks & datasets inside refs so MapLibre event listeners always read fresh state
   const stationsRef = useRef<TubeStation[]>(stations);
@@ -764,6 +825,8 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
   const [activePresetId, setActivePresetId] = useState<string>('thames');
   const [mapLoaded, setMapLoaded] = useState<boolean>(false);
   const [contextLost, setContextLost] = useState<boolean>(false);
+  const [weatherData, setWeatherData] = useState<LondonWeatherPayload | null>(null);
+  const [nowDate, setNowDate] = useState<Date>(() => new Date());
   const [hoverInfo, setHoverInfo] = useState<{
     x: number;
     y: number;
@@ -775,6 +838,73 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }, []);
+
+  // Automatically detect live London climate & daily sunrise/sunset continuously,
+  // on tab focus/wake, and whenever parent live telemetry refreshes
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    const loadWeather = async (force = false) => {
+      const nowMs = Date.now();
+      if (
+        !force &&
+        lastWeatherFetchAtRef.current > 0 &&
+        nowMs - lastWeatherFetchAtRef.current < 120_000
+      ) {
+        if (active) setNowDate(new Date());
+        return;
+      }
+      lastWeatherFetchAtRef.current = nowMs;
+      try {
+        const res = await fetch('/api/tfl/weather', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const payload = (await res.json()) as LondonWeatherPayload;
+        if (active && payload && payload.zones) {
+          setWeatherData(payload);
+          setNowDate(new Date());
+        }
+      } catch {
+        // Astronomical solar curve keeps working seamlessly if offline/aborted
+      }
+    };
+
+    void loadWeather(false);
+
+    const weatherInterval = window.setInterval(() => {
+      void loadWeather(true);
+    }, 180_000);
+
+    const clockInterval = window.setInterval(() => {
+      if (active) setNowDate(new Date());
+    }, 30_000);
+
+    const handleWakeOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void loadWeather(false);
+    };
+
+    document.addEventListener('visibilitychange', handleWakeOrFocus);
+    window.addEventListener('focus', handleWakeOrFocus);
+
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(weatherInterval);
+      window.clearInterval(clockInterval);
+      document.removeEventListener('visibilitychange', handleWakeOrFocus);
+      window.removeEventListener('focus', handleWakeOrFocus);
+    };
+  }, [refreshSignal]);
+
+  const atmosphere = useMemo(
+    () => resolveAtmosphereForLine(weatherData, selectedLineFilter, nowDate),
+    [weatherData, selectedLineFilter, nowDate]
+  );
+  const palette = useMemo(() => computeCityMapAtmospherePalette(atmosphere), [atmosphere]);
 
   const amberCorridors = useMemo(() => buildAmberSurfaceCorridorsGeoJson(), []);
   const blueRailStreams = useMemo(() => buildBlueRailStreams(), []);
@@ -826,7 +956,8 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
       amberCorridors,
       blueRailStreams.tracksGeoJson,
       initialParticles,
-      districtLabels
+      districtLabels,
+      palette
     );
 
     if (typeof maplibreWorkerUrl === 'string' && maplibreWorkerUrl.length > 0) {
@@ -973,7 +1104,6 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
 
     if (map.getLayer('tfl-tube-glow')) {
       map.setPaintProperty('tfl-tube-glow', 'line-color', ['get', glowProp]);
-      map.setPaintProperty('tfl-tube-glow', 'line-opacity', isOfficial ? 0.62 : 0.42);
       map.setPaintProperty('tfl-tube-glow', 'line-blur', isOfficial ? 1.8 : 3);
       map.setPaintProperty('tfl-tube-glow', 'line-offset', offsetExpr);
     }
@@ -1005,6 +1135,273 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
       map.setFilter('tfl-roundel-symbols', ['in', token, ['get', 'linesKey']]);
     }
   }, [colorMode, selectedLineFilter, mapLoaded]);
+
+  // Apply live London time-of-day & corridor weather palette to 3D city layers and directional sun light
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReadyRef.current) return;
+
+    map.setLight({
+      anchor: 'viewport',
+      color: palette.lightColor,
+      intensity: palette.lightIntensity,
+      position: palette.lightPosition,
+    });
+
+    if (map.getLayer('background')) {
+      map.setPaintProperty('background', 'background-color', palette.backgroundColor);
+    }
+    if (map.getLayer('landuse-park')) {
+      map.setPaintProperty('landuse-park', 'fill-color', palette.parkFill);
+      map.setPaintProperty('landuse-park', 'fill-outline-color', palette.parkOutline);
+    }
+    if (map.getLayer('landcover-wood')) {
+      map.setPaintProperty('landcover-wood', 'fill-color', palette.woodFill);
+    }
+    if (map.getLayer('water-fill')) {
+      map.setPaintProperty('water-fill', 'fill-color', palette.waterFill);
+      map.setPaintProperty('water-fill', 'fill-outline-color', palette.waterOutline);
+    }
+    if (map.getLayer('waterway-line')) {
+      map.setPaintProperty('waterway-line', 'line-color', palette.waterwayLine);
+    }
+    if (map.getLayer('roads-minor-casing')) {
+      map.setPaintProperty('roads-minor-casing', 'line-color', palette.roadMinorCasing);
+    }
+    if (map.getLayer('roads-minor')) {
+      map.setPaintProperty('roads-minor', 'line-color', palette.roadMinor);
+    }
+    if (map.getLayer('railways-base')) {
+      map.setPaintProperty('railways-base', 'line-color', palette.railwayBase);
+    }
+    if (map.getLayer('roads-arterial-glow')) {
+      map.setPaintProperty('roads-arterial-glow', 'line-color', palette.arterialGlowColor);
+      map.setPaintProperty('roads-arterial-glow', 'line-opacity', palette.arterialGlowOpacity);
+    }
+    if (map.getLayer('roads-arterial-core')) {
+      map.setPaintProperty('roads-arterial-core', 'line-color', palette.arterialCoreColor);
+      map.setPaintProperty('roads-arterial-core', 'line-opacity', palette.arterialCoreOpacity);
+    }
+    if (map.getLayer('amber-corridors-glow')) {
+      map.setPaintProperty('amber-corridors-glow', 'line-opacity', palette.amberCorridorGlowOpacity);
+    }
+    if (map.getLayer('amber-corridors-core')) {
+      map.setPaintProperty('amber-corridors-core', 'line-opacity', palette.amberCorridorCoreOpacity);
+    }
+    if (map.getLayer('buildings-3d')) {
+      map.setPaintProperty('buildings-3d', 'fill-extrusion-color', [
+        'interpolate',
+        ['linear'],
+        ['coalesce', ['get', 'render_height'], 12],
+        0,
+        palette.buildingsStopColors[0],
+        16,
+        palette.buildingsStopColors[1],
+        36,
+        palette.buildingsStopColors[2],
+        70,
+        palette.buildingsStopColors[3],
+        120,
+        palette.buildingsStopColors[4],
+      ]);
+      map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', palette.buildingsOpacity);
+    }
+    if (map.getLayer('district-labels-layer')) {
+      map.setPaintProperty('district-labels-layer', 'text-color', palette.districtTextColor);
+      map.setPaintProperty('district-labels-layer', 'text-halo-color', palette.districtHaloColor);
+    }
+    if (map.getLayer('tfl-tube-glow')) {
+      map.setPaintProperty(
+        'tfl-tube-glow',
+        'line-opacity',
+        colorMode === 'official'
+          ? palette.tubeGlowOpacityOfficial
+          : palette.tubeGlowOpacityCity
+      );
+    }
+  }, [palette, colorMode, mapLoaded]);
+
+  // Live London atmospheric weather particles canvas (rain, drizzle, storm, snow, fog)
+  useEffect(() => {
+    const canvas = weatherCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const cond = atmosphere.condition;
+    const hasParticles =
+      cond === 'drizzle' ||
+      cond === 'rain' ||
+      cond === 'storm' ||
+      cond === 'snow' ||
+      cond === 'fog';
+
+    let width = canvas.clientWidth || 800;
+    let height = canvas.clientHeight || 640;
+
+    const resize = () => {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = parent.clientWidth || 800;
+      height = parent.clientHeight || 640;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    if (!hasParticles) {
+      ctx.clearRect(0, 0, width, height);
+      return;
+    }
+
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => resize())
+        : null;
+    if (observer && canvas.parentElement) {
+      observer.observe(canvas.parentElement);
+    }
+
+    const densityScale = isSoftwareRenderer ? 0.55 : 1;
+    const count =
+      cond === 'storm'
+        ? Math.round(145 * densityScale)
+        : cond === 'rain'
+        ? Math.round(105 * densityScale)
+        : cond === 'drizzle'
+        ? Math.round(58 * densityScale)
+        : cond === 'snow'
+        ? Math.round(75 * densityScale)
+        : Math.round(8 * densityScale);
+
+    const windDrift = Math.min(2.6, Math.max(0.3, atmosphere.windSpeedKmh / 16));
+    const particles = Array.from({ length: count }, (_, i) => ({
+      x: ((i * 97) % 997) / 997 * width,
+      y: ((i * 53) % 991) / 991 * height,
+      len:
+        cond === 'storm'
+          ? 14 + (i % 10)
+          : cond === 'rain'
+          ? 11 + (i % 8)
+          : cond === 'drizzle'
+          ? 6 + (i % 5)
+          : cond === 'snow'
+          ? 1.6 + (i % 3) * 0.8
+          : 120 + (i % 5) * 45,
+      speed:
+        cond === 'storm'
+          ? 10.5 + (i % 5)
+          : cond === 'rain'
+          ? 8.0 + (i % 4)
+          : cond === 'drizzle'
+          ? 4.6 + (i % 3)
+          : cond === 'snow'
+          ? 0.9 + (i % 4) * 0.35
+          : 0.25 + (i % 3) * 0.12,
+      alpha:
+        cond === 'fog'
+          ? 0.08 + (i % 3) * 0.03
+          : cond === 'drizzle'
+          ? 0.24 + (i % 3) * 0.06
+          : 0.32 + (i % 4) * 0.08,
+    }));
+
+    const drawFrame = (advance: boolean) => {
+      ctx.clearRect(0, 0, width, height);
+      const isDark = palette.isDarkScene;
+
+      if (cond === 'fog') {
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          if (advance) {
+            p.x = (p.x + p.speed) % (width + p.len);
+          }
+          const grad = ctx.createRadialGradient(p.x, p.y, 12, p.x, p.y, p.len);
+          const fogRgb = isDark ? '148, 163, 184' : '226, 232, 240';
+          grad.addColorStop(0, `rgba(${fogRgb}, ${p.alpha})`);
+          grad.addColorStop(1, `rgba(${fogRgb}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.len, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
+
+      if (cond === 'snow') {
+        ctx.fillStyle = isDark ? 'rgba(226, 242, 255, 0.72)' : 'rgba(255, 255, 255, 0.82)';
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          if (advance) {
+            p.y += p.speed;
+            p.x += Math.sin(p.y * 0.025 + i) * 0.45 + windDrift * 0.22;
+            if (p.y > height + 8) {
+              p.y = -8;
+              p.x = (p.x + width) % width;
+            }
+            if (p.x > width + 8) p.x = -8;
+          }
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.len, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
+
+      // Rain / Drizzle / Storm streaks
+      ctx.lineWidth = cond === 'storm' ? 1.3 : 1;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = isDark ? 'rgba(186, 230, 253, 0.36)' : 'rgba(71, 118, 168, 0.38)';
+      ctx.beginPath();
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (advance) {
+          p.y += p.speed;
+          p.x += windDrift;
+          if (p.y > height + 20) {
+            p.y = -20;
+            p.x = (p.x + width * 0.37) % width;
+          }
+          if (p.x > width + 20) p.x = -20;
+        }
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + windDrift * 1.4, p.y + p.len);
+      }
+      ctx.stroke();
+    };
+
+    if (prefersReducedMotion) {
+      drawFrame(false);
+      return () => observer?.disconnect();
+    }
+
+    let weatherRafId: number | null = null;
+    let lastTs = 0;
+    const intervalMs = isSoftwareRenderer ? 66 : 33;
+
+    const step = (ts: number) => {
+      if (ts - lastTs >= intervalMs) {
+        lastTs = ts;
+        drawFrame(true);
+      }
+      weatherRafId = requestAnimationFrame(step);
+    };
+
+    weatherRafId = requestAnimationFrame(step);
+
+    return () => {
+      if (weatherRafId !== null) cancelAnimationFrame(weatherRafId);
+      observer?.disconnect();
+    };
+  }, [
+    atmosphere.condition,
+    atmosphere.windSpeedKmh,
+    palette.isDarkScene,
+    prefersReducedMotion,
+    isSoftwareRenderer,
+  ]);
 
   // Toggle 3D Buildings visibility
   useEffect(() => {
@@ -1125,16 +1522,44 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
   const selectedColorInfo = selectedStation ? getStationColor(selectedStation.status) : null;
 
   return (
-    <div className="relative w-full h-[640px] sm:h-[700px] bg-[#0e1319] overflow-hidden select-none">
+    <div
+      className="relative w-full h-[640px] sm:h-[700px] overflow-hidden select-none transition-colors duration-700"
+      style={{ backgroundColor: palette.containerBg }}
+    >
       {/* MapLibre 3D WebGL Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 
+      {/* Live London Solar Horizon & Sky Tint */}
+      <div
+        className="absolute inset-0 z-[1] pointer-events-none transition-opacity duration-700"
+        style={{
+          backgroundImage: `linear-gradient(to bottom, ${palette.skyHorizonTop} 0%, ${palette.skyHorizonBottom} 44%)`,
+        }}
+      />
+
+      {/* Live Weather Particles Canvas (Rain / Drizzle / Storm / Snow / Fog) */}
+      <canvas
+        ref={weatherCanvasRef}
+        aria-hidden="true"
+        className="absolute inset-0 z-[2] w-full h-full pointer-events-none"
+      />
+
       {/* Initial Tile/Style Loading Overlay */}
       {!mapLoaded && !contextLost && (
-        <div className="absolute inset-0 z-20 bg-[#0e1319]/92 flex flex-col items-center justify-center p-6 text-center text-slate-100 pointer-events-none">
+        <div
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center pointer-events-none"
+          style={{
+            backgroundColor: palette.containerBg,
+            color: palette.isDarkScene ? '#f1f5f9' : '#0f172a',
+          }}
+        >
           <Building2 className="w-8 h-8 text-amber-400 mb-3" />
           <h3 className="font-bold text-base">Loading 3D London City Transit Map...</h3>
-          <p className="text-xs text-slate-400 mt-1 max-w-xs">
+          <p
+            className={`text-xs mt-1 max-w-xs ${
+              palette.isDarkScene ? 'text-slate-400' : 'text-slate-600'
+            }`}
+          >
             Extruding Central London city blocks, River Thames geometry, and illuminated TfL corridors.
           </p>
         </div>
@@ -1290,6 +1715,50 @@ export const CityMap3D: React.FC<CityMap3DProps> = ({
             <Compass className="w-3 h-3 text-amber-400" />
             <span>Right-drag to orbit</span>
           </span>
+        </div>
+
+        {/* Live London Solar Time & Corridor Weather HUD */}
+        <div className="rounded-xl bg-slate-950/92 border border-slate-700/80 shadow-xl px-3 py-2 text-slate-100 max-w-[265px] w-full">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <WeatherConditionIcon
+                condition={atmosphere.condition}
+                solarPhase={atmosphere.solarPhase}
+              />
+              <span className="text-[11px] font-bold truncate">
+                {atmosphere.conditionLabel}
+              </span>
+              {atmosphere.temperatureC !== null && (
+                <span className="text-[11px] font-bold text-amber-300 tabular-nums shrink-0">
+                  {Math.round(atmosphere.temperatureC)}°C
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-700 text-slate-200 tabular-nums shrink-0">
+              {atmosphere.londonTimeLabel}
+            </span>
+          </div>
+
+          <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-300">
+            <span className="truncate font-medium text-slate-300">
+              {atmosphere.solarPhaseLabel} · {atmosphere.cloudCoverPct}% cloud
+              {atmosphere.precipitationMm >= 0.1 ? ` · ${atmosphere.precipitationMm}mm` : ''}
+            </span>
+          </div>
+
+          <div className="mt-1 pt-1 border-t border-slate-800/90 flex items-center justify-between gap-2 text-[9px] text-slate-400">
+            <span className="truncate">{atmosphere.zoneLabel}</span>
+            <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums">
+              <span className="inline-flex items-center gap-0.5">
+                <Sunrise className="w-2.5 h-2.5 text-amber-400" />
+                {atmosphere.sunriseLabel}
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <Sunset className="w-2.5 h-2.5 text-orange-400" />
+                {atmosphere.sunsetLabel}
+              </span>
+            </span>
+          </div>
         </div>
       </div>
 

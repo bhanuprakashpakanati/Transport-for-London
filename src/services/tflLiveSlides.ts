@@ -1,5 +1,4 @@
 import {
-  collection,
   deleteDoc,
   doc,
   onSnapshot,
@@ -148,13 +147,28 @@ export function subscribeToSlideOverrides(
   onUpdate: (overrides: Record<string, SlideOverride>) => void,
   onError?: (readableMessage: string) => void
 ): () => void {
-  const path = 'slide_overrides';
-  const colRef = collection(db, path);
-  return onSnapshot(
-    colRef,
-    (snapshot) => {
-      const next: Record<string, SlideOverride> = {};
-      snapshot.forEach((docSnap) => {
+  const activeOverrides: Record<string, SlideOverride> = {};
+  let disposed = false;
+
+  const emit = () => {
+    if (!disposed) {
+      onUpdate({ ...activeOverrides });
+    }
+  };
+
+  const unsubs = ALLOWED_SLIDE_IDS.map((canonicalId) => {
+    const path = `slide_overrides/${canonicalId}`;
+    const docRef = doc(db, 'slide_overrides', canonicalId);
+    return onSnapshot(
+      docRef,
+      (docSnap) => {
+        if (!docSnap.exists()) {
+          if (canonicalId in activeOverrides) {
+            delete activeOverrides[canonicalId];
+            emit();
+          }
+          return;
+        }
         const data = docSnap.data();
         const slideId = typeof data.slideId === 'string' ? data.slideId : docSnap.id;
         if (!isCanonicalSlideId(slideId)) return;
@@ -171,7 +185,7 @@ export function subscribeToSlideOverrides(
           }));
         if (bullets.length === 0) return;
 
-        next[slideId] = {
+        activeOverrides[slideId] = {
           slideId,
           eyebrow: typeof data.eyebrow === 'string' ? data.eyebrow : '',
           title: typeof data.title === 'string' ? data.title : '',
@@ -182,17 +196,24 @@ export function subscribeToSlideOverrides(
           updatedAtIso: timestampToIso(data.updatedAt),
           updatedByUid: typeof data.updatedByUid === 'string' ? data.updatedByUid : '',
         };
-      });
-      onUpdate(next);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError?.(formatReadableFirestoreError(wrapped));
+        emit();
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, path);
+        } catch (wrapped) {
+          onError?.(formatReadableFirestoreError(wrapped));
+        }
       }
-    }
-  );
+    );
+  });
+
+  emit();
+
+  return () => {
+    disposed = true;
+    unsubs.forEach((u) => u());
+  };
 }
 
 export async function saveShowcaseBanner(input: {

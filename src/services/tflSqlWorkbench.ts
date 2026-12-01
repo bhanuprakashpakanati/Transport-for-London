@@ -650,6 +650,10 @@ const FORBIDDEN_SQL_KEYWORDS = [
 
 const BLOCKED_TARGETS = [
   'USERS',
+  'PG_CATALOG',
+  'INFORMATION_SCHEMA',
+  'PG_TOAST',
+  'PG_TEMP',
   'PG_AUTHID',
   'PG_SHADOW',
   'PG_ROLES',
@@ -657,6 +661,8 @@ const BLOCKED_TARGETS = [
   'PG_READ_FILE',
   'PG_READ_BINARY_FILE',
   'PG_LS_DIR',
+  'PG_LS_LOGDIR',
+  'PG_LS_WALDIR',
   'PG_STAT_ACTIVITY',
   'PG_TERMINATE_BACKEND',
   'PG_CANCEL_BACKEND',
@@ -665,6 +671,16 @@ const BLOCKED_TARGETS = [
   'LO_IMPORT',
   'LO_EXPORT',
   'CURRENT_SETTING',
+  'SET_CONFIG',
+  'XMLTABLE',
+  'QUERY_TO_XML',
+  'TABLE_TO_XML',
+  'INET_SERVER_ADDR',
+  'INET_CLIENT_ADDR',
+  'CURRENT_USER',
+  'SESSION_USER',
+  'CURRENT_DATABASE',
+  'VERSION',
 ];
 
 const PG_TYPE_NAMES: Record<number, string> = {
@@ -696,6 +712,12 @@ export function validateAndPrepareReadOnlySql(rawSql: string): {
   if (rawSql.length > 10_000) {
     return { valid: false, error: 'Query exceeds maximum allowed length (10,000 characters).' };
   }
+  if (/\$[a-zA-Z0-9_]*\$/.test(rawSql)) {
+    return {
+      valid: false,
+      error: 'Dollar-quoted SQL strings are blocked by workbench security policy.',
+    };
+  }
 
   const normalized = normalizeDatasetAndBacktickSyntax(rawSql.trim());
   const { strippedCommentsSql, skeletonUpper } = stripCommentsAndStringsForSafetyCheck(normalized);
@@ -711,6 +733,13 @@ export function validateAndPrepareReadOnlySql(rawSql: string): {
     return {
       valid: false,
       error: 'Multiple SQL statements are not allowed. Run one SELECT query at a time.',
+    };
+  }
+
+  if (/\b(PG_STAT_[A-Z0-9_]*|PG_GET_[A-Z0-9_]*|PG_ADVISORY_[A-Z0-9_]*)\b/.test(cleanSkeleton)) {
+    return {
+      valid: false,
+      error: 'Access to internal PostgreSQL system functions is restricted.',
     };
   }
 
@@ -816,9 +845,15 @@ export async function executeReadOnlySqlQuery(rawSql: string): Promise<SqlQueryR
     };
   } catch (err: unknown) {
     await client.query('ROLLBACK').catch(() => {});
-    const pgErr = err as Error & { position?: string; hint?: string };
-    const detail = pgErr.hint ? `${pgErr.message} (${pgErr.hint})` : pgErr.message;
-    throw new Error(detail || 'Query execution failed.');
+    const pgErr = err as Error & { code?: string };
+    const code = String(pgErr?.code || '');
+    if (code === '57014') {
+      throw new Error('Query exceeded the 8-second read-only execution timeout.');
+    }
+    if (code === '42601' || code === '42P01' || code === '42703' || code === '42883') {
+      throw new Error(pgErr.message || 'Invalid SQL syntax or unknown table/column name.');
+    }
+    throw new Error('Query could not be executed in the read-only workbench.');
   } finally {
     client.release();
   }

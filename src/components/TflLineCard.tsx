@@ -3,7 +3,7 @@ import { TubeLineStatus } from '../types/tfl';
 import { PeriodLineMetric } from '../utils/tflSheetAnalytics';
 import { getLineConfig, getStatusSeverity, formatRelativeTime } from '../data/tflLineConfigs';
 import { StatusBadge } from './TflStatusBadge';
-import { Copy, Check, Clock, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Clock, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface LineCardProps {
   item: TubeLineStatus;
@@ -20,20 +20,11 @@ export const LineCard: React.FC<LineCardProps> = ({
   periodLabel,
   periodMetric,
 }) => {
-  const [copied, setCopied] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const config = getLineConfig(item.line);
   const severity = getStatusSeverity(item.status);
   const hasReason = Boolean(item.reason && item.reason.trim().length > 0);
-
-  const handleCopyReason = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!item.reason) return;
-    navigator.clipboard.writeText(`${item.line} Line - ${item.status}: ${item.reason}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const updatedDate = item.updated ? new Date(item.updated) : null;
   const isValidDate = updatedDate && !isNaN(updatedDate.getTime());
@@ -133,21 +124,6 @@ export const LineCard: React.FC<LineCardProps> = ({
                   </div>
                 )}
               </div>
-
-              {/* Copy Reason Button */}
-              <button
-                type="button"
-                onClick={handleCopyReason}
-                className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors shrink-0"
-                title="Copy disruption notice"
-                aria-label={`Copy disruption notice for ${item.line} line`}
-              >
-                {copied ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-              </button>
             </div>
           </div>
         ) : severity === 'grey' && isHistoricalPeriod ? (

@@ -168,9 +168,7 @@ service cloud.firestore {
     // Public Live Slide Overrides (Canonical Slide IDs, Owner-Only Write)
     match /slide_overrides/{slideId} {
       allow get: if isValidId(slideId) && isValidSlideKey(slideId);
-      allow list: if existing().isPublic == true
-        && existing().slideId is string
-        && isValidSlideKey(existing().slideId);
+      allow list: if false;
       allow create: if isAdmin()
         && isValidId(slideId)
         && isValidSlideKey(slideId)

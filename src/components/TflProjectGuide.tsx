@@ -9,7 +9,6 @@ import {
   Check,
   CheckCircle2,
   CloudUpload,
-  Copy,
   Cpu,
   Database,
   ExternalLink,
@@ -19,6 +18,7 @@ import {
   Pencil,
   Presentation,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Terminal,
   Workflow,
@@ -483,7 +483,7 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
 
   const [viewMode, setViewMode] = useState<GuideViewMode>(initialMode);
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
-  const [copiedSlideUrl, setCopiedSlideUrl] = useState<boolean>(false);
+  const [shareFeedback, setShareFeedback] = useState<boolean>(false);
   const [activePage, setActivePage] = useState<GuidePageId>('overview');
 
   // Firestore real-time state
@@ -622,11 +622,30 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [viewMode, slides.length]);
 
-  const handleCopyPublicSlidesLink = () => {
+  const handleSharePublicSlides = () => {
     const url = `${window.location.origin}/?tab=slides`;
-    navigator.clipboard.writeText(url).catch(() => {});
-    setCopiedSlideUrl(true);
-    setTimeout(() => setCopiedSlideUrl(false), 2200);
+    if (navigator.share) {
+      navigator
+        .share({
+          title: 'Transport for London — Project Slides',
+          text: 'Live London Underground & Rail Telemetry Platform Showcase',
+          url,
+        })
+        .catch(() => {});
+      setShareFeedback(true);
+      setTimeout(() => setShareFeedback(false), 2200);
+    }
+  };
+
+  const guardSlideInteraction = (e: React.SyntheticEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
+      return;
+    }
+    e.preventDefault();
   };
 
   const handleSaveCurrentSlide = async (e: React.FormEvent) => {
@@ -707,7 +726,13 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
   const liveOverrideCount = Object.keys(slideOverrides).length;
 
   return (
-    <div className="space-y-5">
+    <div
+      className="space-y-5 select-none"
+      onCopy={guardSlideInteraction}
+      onCut={guardSlideInteraction}
+      onDragStart={guardSlideInteraction}
+      onContextMenu={guardSlideInteraction}
+    >
       {/* Top Showcase Header */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -784,23 +809,25 @@ export const TflProjectGuide: React.FC<TflProjectGuideProps> = ({
               </>
             )}
 
-            <button
-              type="button"
-              onClick={handleCopyPublicSlidesLink}
-              className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-            >
-              {copiedSlideUrl ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Slides Link Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Copy Slides Link</span>
-                </>
-              )}
-            </button>
+            {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+              <button
+                type="button"
+                onClick={handleSharePublicSlides}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                {shareFeedback ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Shared</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Share Slides</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
 

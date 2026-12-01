@@ -220,7 +220,7 @@ export default function App() {
     return () => clearInterval(clockInterval);
   }, []);
 
-  // Deter automated view-source / page-save / casual right-click cloning outside interactive inputs
+  // Strict anti-copy, anti-selection, anti-drag, print-block, and view-source deterrence
   useEffect(() => {
     const isEditable = (target: EventTarget | null) => {
       const el = target as HTMLElement | null;
@@ -232,24 +232,100 @@ export default function App() {
       );
     };
 
+    const isOwnerInputAllowed = (target: EventTarget | null) =>
+      isEditable(target);
+
     const handleContextMenu = (e: MouseEvent) => {
-      if (!isEditable(e.target)) {
+      if (!isOwnerInputAllowed(e.target)) {
         e.preventDefault();
       }
     };
 
-    const handleBlockedShortcut = (e: KeyboardEvent) => {
-      if (isEditable(e.target)) return;
-      if ((e.ctrlKey || e.metaKey) && ['u', 'U', 's', 'S'].includes(e.key)) {
+    const handleSelectStart = (e: Event) => {
+      if (!isOwnerInputAllowed(e.target)) {
         e.preventDefault();
+      }
+    };
+
+    const handleSelectionChange = () => {
+      const active = document.activeElement;
+      if (!isOwnerInputAllowed(active)) {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+          sel.removeAllRanges();
+        }
+      }
+    };
+
+    const handleCopyOrCut = (e: ClipboardEvent) => {
+      const active = document.activeElement;
+      if (!isOwnerInputAllowed(e.target) && !isOwnerInputAllowed(active)) {
+        e.preventDefault();
+        try {
+          e.clipboardData?.clearData();
+          e.clipboardData?.setData('text/plain', '');
+        } catch {
+          // ignore
+        }
+        window.getSelection()?.removeAllRanges();
+      }
+    };
+
+    const handleDragStart = (e: DragEvent) => {
+      if (!isOwnerInputAllowed(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleBeforePrint = (e: Event) => {
+      e.preventDefault();
+    };
+
+    const handleBlockedShortcut = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const hasModifier = e.ctrlKey || e.metaKey;
+
+      if (e.key === 'F12') {
+        e.preventDefault();
+        return;
+      }
+
+      if (hasModifier && e.shiftKey && ['i', 'j', 'c', 'k'].includes(key)) {
+        e.preventDefault();
+        return;
+      }
+
+      if (isOwnerInputAllowed(e.target)) {
+        if (hasModifier && ['u', 's', 'p'].includes(key)) {
+          e.preventDefault();
+        }
+        return;
+      }
+
+      if (hasModifier && ['c', 'x', 'a', 'u', 's', 'p'].includes(key)) {
+        e.preventDefault();
+        window.getSelection()?.removeAllRanges();
       }
     };
 
     document.addEventListener('contextmenu', handleContextMenu);
-    window.addEventListener('keydown', handleBlockedShortcut);
+    document.addEventListener('selectstart', handleSelectStart);
+    document.addEventListener('selectionchange', handleSelectionChange);
+    document.addEventListener('copy', handleCopyOrCut);
+    document.addEventListener('cut', handleCopyOrCut);
+    document.addEventListener('dragstart', handleDragStart);
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('keydown', handleBlockedShortcut, { capture: true });
+
     return () => {
       document.removeEventListener('contextmenu', handleContextMenu);
-      window.removeEventListener('keydown', handleBlockedShortcut);
+      document.removeEventListener('selectstart', handleSelectStart);
+      document.removeEventListener('selectionchange', handleSelectionChange);
+      document.removeEventListener('copy', handleCopyOrCut);
+      document.removeEventListener('cut', handleCopyOrCut);
+      document.removeEventListener('dragstart', handleDragStart);
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('keydown', handleBlockedShortcut, { capture: true });
     };
   }, []);
 
@@ -752,9 +828,6 @@ export default function App() {
           url: window.location.href,
         })
         .catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      alert('Link copied to clipboard');
     }
   };
 
